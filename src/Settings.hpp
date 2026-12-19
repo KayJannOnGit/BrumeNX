@@ -79,6 +79,10 @@ namespace brume {
         // v29 - the real settings (sdmc:/brume/reglages.ini): the ambient colour, the menu's vibrations
         static void Sleep();                                 // v86: (onPowerButton) a homebrew not started yet is forgotten
         static void Load();
+        // v2.0 (test of 2026-12-19) - Brume Overlay switched on: its active copy (atmosphere/contents/010000000000100C) is
+        // brought up to date from sdmc:/brume/overlay/exefs when they differ (an update replaced brume/overlay, never the
+        // copy: the old overlay stayed). At start; the new one runs from the next start. 0 same / off, 1 updated, -1 failed
+        static int OverlayUpdate();
         void VolWarn(float now);                             // v57: the headphones' volume warning (after a live slider write)
         static void Save();
         static void Ambient(float *rgba);     // the current ambient colour (it glides when changed)

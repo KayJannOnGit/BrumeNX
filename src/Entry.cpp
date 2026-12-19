@@ -1420,6 +1420,8 @@ __attribute__((visibility("default"))) int onBoot(NWindow *win) {
     haptic::Init();
     ToyInit();                         // v29: the gyroscope, the touch screen
     Settings::Load();                  // v29: the ambient colour, the vibrations (sdmc:/brume/reglages.ini)
+    if (const int ov = Settings::OverlayUpdate())   // v2.0: the active Brume Overlay brought up to date after an update
+        LogLine("overlay Brume : %s", ov > 0 ? "copie active mise a jour (au prochain demarrage)" : "mise a jour IMPOSSIBLE, overlay de Nintendo remis");
     Games::CleanUp();   // a launch interrupted by a crash or a power cut left its redirect
     LogClocks();
 

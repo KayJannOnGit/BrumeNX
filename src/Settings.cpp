@@ -266,6 +266,21 @@ namespace brume {
             if (!ok) { OverlaySet(false); return MAKERESULT(Module_Libnx, LibnxError_IoError); }
             return 0;
         }
+        bool SameFile(const char *x, const char *y) {          // v2.0: byte for byte (both missing = not the same)
+            FILE *a = fopen(x, "rb");
+            if (!a) return false;
+            FILE *b = fopen(y, "rb");
+            if (!b) { fclose(a); return false; }
+            char *p = (char *)malloc(2 * 32768);
+            bool same = p != nullptr;
+            while (same) {
+                const size_t n = fread(p, 1, 32768, a), m = fread(p + 32768, 1, 32768, b);
+                same = n == m && !memcmp(p, p + 32768, n);
+                if (n < 32768) break;
+            }
+            free(p); fclose(a); fclose(b);
+            return same;
+        }
         // v53 - the sky's colour through the day: v81, Theme.cpp (theme::SkyAt, with the fog's light and density)
 
         // ---- what each row is bound to ----
@@ -1917,5 +1932,16 @@ namespace brume {
             if (blk > 0.003f) ui.Shape(0, 0, 1280, 720, 0, 0, 1280, 720, Rgba{ 0, 0, 0, blk }, 24, 1280, 720, 0);
         }
     }
+
+    int Settings::OverlayUpdate() {                             // v2.0: see Settings.hpp
+        if (!OverlayOn()) return 0;
+        char a[128], b[128], c[128], d[128];
+        snprintf(a, sizeof a, "%s/main", kOvlSrc); snprintf(b, sizeof b, "%s/exefs/main", kOvlDir);
+        snprintf(c, sizeof c, "%s/main.npdm", kOvlSrc); snprintf(d, sizeof d, "%s/exefs/main.npdm", kOvlDir);
+        struct stat st;
+        if (stat(a, &st) != 0 || stat(c, &st) != 0) return 0;  // (no overlay in brume/: nothing to bring)
+        if (SameFile(a, b) && SameFile(c, d)) return 0;
+        return OverlaySet(true) == 0 ? 1 : -1;                  // (the same copy as switching it on: npdm, then main, counter reset;
+    }                                                           //  failed = switched off: the Nintendo overlay comes back)
 
 } // namespace brume
