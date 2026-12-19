@@ -38,12 +38,22 @@ namespace brume {
     public:
         // deko3d's error messages go here (written to sdmc:/brume/perf.log before anything else happens)
         static inline void (*s_log)(const char *msg) = nullptr;
+        static inline uint32_t s_imgSize = 0xE00000;   // the image pool (textures + targets, never freed): 14 MB; set before Init
         bool Init(NWindow *win);        // false: nothing usable, menu must report failure
         void Shutdown();
 
         // Docked / handheld changed: rebuild the swapchain at the new size.
         void CheckMode();
         void WaitIdle() { if (m_queue) dkQueueWaitIdle(m_queue); }
+        // v2.0 (GitHub #3, test of 2026-12-19) - the same, but never longer than `ns`: false = the GPU was still busy. With a game in front,
+        // the menu's last image can be waiting for a screen buffer the compositor keeps (the menu is hidden): WaitIdle then
+        // only returns at the next display event (a Joy-Con, the dock), and the loader thread that called us (Power) with it.
+        bool WaitIdleFor(uint64_t ns) {
+            if (!m_queue) return true;
+            DkFence f{};
+            dkQueueSignalFence(m_queue, &f, true);
+            return dkFenceWait(&f, (int64_t)ns) == DkResult_Success;
+        }
         int  Width() const  { return m_w; }
         int  Height() const { return m_h; }
         bool Docked() const { return m_docked; }

@@ -15,6 +15,7 @@
 namespace brume::charge {
 
     void  Update(float now, bool psmOk, bool locked);   // once per frame
+    void  Refresh();                                    // v2.0: read again at the next frame (back from a game, from sleep)
     void  Draw(Ui &ui, float now);                      // the light from the bottom (over everything but the notifications)
     bool  Known();                                      // a reading came
     int   Pct();                                        // 0..100

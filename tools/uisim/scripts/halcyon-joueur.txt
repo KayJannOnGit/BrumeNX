@@ -1,0 +1,19 @@
+# Halcyon v1.3 - « Qui joue ? » after the third press (4 made-up profiles), then Réglages > Joueur
+0.1 demo jeux 24
+0.5 press A
+0.8 press A
+1.1 press A
+1.7 shot hj-qui
+1.9 press Right
+2.4 shot hj-qui-2
+2.6 press A
+4.2 shot hj-accueil
+4.3 press R
+4.5 press R
+4.7 press R
+5.6 shot hj-reglages
+5.8 press A
+6.4 shot hj-choix
+6.6 press Right
+6.8 press A
+7.6 shot hj-reglages-2

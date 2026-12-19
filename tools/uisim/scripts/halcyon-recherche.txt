@@ -1,0 +1,12 @@
+# Halcyon v2.5 - search in the grid: + opens the keyboard (the sim types « ssx »), only those games; B: all again
+0.1 demo vrais
+0.2 demo texte-ssx
+0.6 press A
+1.1 press A
+1.4 press A
+2.2 press A
+3.6 press Minus
+5.0 press Plus
+6.4 shot hr-ssx
+6.6 press B
+8.0 shot hr-tous

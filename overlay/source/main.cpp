@@ -1158,6 +1158,8 @@ namespace {
     u16 *g_fbm = nullptr;
     bool g_fogOk = false;
     float g_at = 0, g_speed = 1, g_lastInput = -100;            // the atmosphere's own clock: it slows to a stop when nobody touches
+    bool  g_gotInput = false;                                   // v2.0 (GitHub #5): a button reached us since it opened
+    constexpr float kNoInputClose = 6.0f;                       // v2.0: none in that time = the input never came to us: we close
     constexpr float kFreeze = 20.0f;                            // s without a touch -> everything slows down and stops (nothing drawn)
     float g_expLut[64];
     float g_hcx = 640, g_hcy = 330, g_hrx = 640, g_hry = 330;   // the cloud (native screen pixels)
@@ -1377,7 +1379,7 @@ namespace {
         g_hSnap = true; g_pressRow = -1;
         ReadBrume();                                            // (the colours / language chosen in Brume since)
         if (m == kQuick) ReadQuick();
-        g_speed = 1; g_lastInput = g_t;
+        g_speed = 1; g_lastInput = g_t; g_gotInput = false;
         FogShape(m == kQuick);
         Play(kSndOpen);
         Log("ouvert : %s", m == kPower ? "alimentation" : "volet HOME");
@@ -1966,6 +1968,9 @@ namespace {
         padUpdate(&g_pad);
         const u64 d = padGetButtonsDown(&g_pad);
 #endif
+#ifndef PREVIEW
+        if (g_mode != kIdle && (padGetButtons(&g_pad) || d)) g_gotInput = true;   // v2.0: the buttons do reach us (held ones too)
+#endif
         if (g_mode == kIdle || g_t - g_openAt < 0.25f) return;  // (the press that opened it does not act)
         if (d) g_lastInput = g_t;                               // (a touch: the atmosphere lives again)
         if (g_mode == kPower && (d & HidNpadButton_A)) {        // FIRST, and with nothing before it: the power action
@@ -2235,6 +2240,14 @@ int main(int argc, char **argv) {
         if (!appletMainLoop()) break;
 #endif
         g_t = Now(); g_dt = fminf(0.05f, g_t - last); last = g_t;
+#ifndef PREVIEW
+        // v2.0 (GitHub #5: « the console stops responding to almost any input »): open, but not a single button ever reached
+        // us - the system kept them elsewhere. Never leave the console stuck: we close, the game gets its buttons back.
+        if (g_mode != kIdle && !g_gotInput && g_t - g_openAt > kNoInputClose) {
+            Log("aucune touche recue en %.0f s : fermeture de securite", (double)kNoInputClose);
+            Close(true);
+        }
+#endif
         if (g_shown != kIdle) {                                 // the atmosphere's clock: slows to a stop after kFreeze s without a touch
             const bool idle = g_t - g_lastInput >= kFreeze;
             Approach(g_speed, idle ? 0.0f : 1.0f, g_dt, 1.4f);

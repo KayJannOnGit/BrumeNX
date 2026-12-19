@@ -18,6 +18,8 @@ function Fail([string]$msg) {
     Write-Host "ERREUR / ERROR: $msg" -ForegroundColor Red
     exit 1
 }
+# a drive root (G:\) already exists: New-Item on it fails in PowerShell 5.1
+function New-Dir([string]$d) { if (-not (Test-Path -LiteralPath $d -PathType Container)) { New-Item -ItemType Directory -Force -Path $d | Out-Null } }
 function Get-Sha([string]$path) { (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash.ToLowerInvariant() }
 
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -91,18 +93,18 @@ try {
         if (Test-Path -LiteralPath $dst -PathType Leaf) {
             if ((Get-Sha $dst) -eq (Get-Sha $src)) { $same++; continue }
             $b = Join-Path $backup $relw
-            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $b) | Out-Null
+            New-Dir (Split-Path -Parent $b)
             Copy-Item -LiteralPath $dst -Destination $b
             $saved++
         } else { $new++ }
-        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dst) | Out-Null
+        New-Dir (Split-Path -Parent $dst)
         Copy-Item -LiteralPath $src -Destination $dst -Force
     }
     # an older HOME menu packed as exefs.nsp would win over BrumeNX's exefs\ (Atmosphère takes the .nsp first): moved to the backup
     $q = Join-Path $Sd "atmosphere\contents\0100000000001000\exefs.nsp"
     if (Test-Path -LiteralPath $q -PathType Leaf) {
         $b = Join-Path $backup "atmosphere\contents\0100000000001000\exefs.nsp"
-        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $b) | Out-Null
+        New-Dir (Split-Path -Parent $b)
         Copy-Item -LiteralPath $q -Destination $b
         if ((Get-Sha $q) -eq (Get-Sha $b)) {
             Remove-Item -LiteralPath $q

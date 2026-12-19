@@ -90,6 +90,12 @@ namespace brume {
         static inline float s_tint[3] = { 0.22f, 0.42f, 0.95f }, s_tintW = 0;   // v39: the room takes a controller's colour (Pads)
         static inline float s_joyL[3] = {}, s_joyR[3] = {};                         // v40: the real Joy-Con colours (linear), for the 3D Switch
         static inline bool  s_joyKnown = false;
+        // v2.0 (GitHub #6) - Réglages > Manettes > « Ta Switch »: 0 = the real Joy-Con's colours, else a look of ours (kSwitchLooks,
+        // Pads.cpp); a Lite: one colour, a little smaller, its controllers never slide off
+        static inline int   s_switchLook = 0;
+        static inline bool  s_gamesGrid = false;                 // v2.0 (GitHub #1): the games as a grid (Y on the games screen)
+        static inline bool  s_switchDirty = false;               // (Pads::Update applies it)
+        static bool SwitchLite();
 
     private:
         void  Toast(float now, const char *msg) { if (s_toast) s_toast(now, msg); }

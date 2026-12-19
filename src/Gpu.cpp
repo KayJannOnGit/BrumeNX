@@ -10,7 +10,7 @@ namespace brume {
         constexpr uint32_t kCodeSize  = 0x40000;   // all shaders
         // targets + textures: haze 330 KB, font atlases 750 KB, interface atlas 1.8 MB, consoles (BC1) ~3 MB, light 200 KB
         // (the menu has 62 MB in all: keep this tight)
-        constexpr uint32_t kImgSize   = 0xE00000;   // 14 MB: textures + their mipmaps (v28: + the settings icons in the interface sheet)
+        // the image pool: Gpu::s_imgSize (14 MB for Brume; Halcyon, much lighter elsewhere, asks for more before Init)
         constexpr uint32_t kMaxImages = 64;         // image descriptors
         constexpr uint32_t kVtxSize   = 0x80000;   // interface vertices per frame in flight (~10900)
         // m_dataMem layout
@@ -61,7 +61,7 @@ namespace brume {
         m_cmdMem  = MakeBlock(m_dev, kCmdSize * kFrames, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached, "commandes");
         m_dataMem = MakeBlock(m_dev, kDataSize, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached, "donnees");
         m_codeMem = MakeBlock(m_dev, kCodeSize, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached | DkMemBlockFlags_Code, "shaders");
-        m_imgMem  = MakeBlock(m_dev, kImgSize, DkMemBlockFlags_GpuCached | DkMemBlockFlags_Image, "images");
+        m_imgMem  = MakeBlock(m_dev, s_imgSize, DkMemBlockFlags_GpuCached | DkMemBlockFlags_Image, "images");
         m_vtxMem  = MakeBlock(m_dev, kVtxSize * kFrames, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached, "sommets-ui");
         if (!m_cmdMem || !m_dataMem || !m_codeMem || !m_imgMem || !m_vtxMem) return false;
         m_streamMem = MakeBlock(m_dev, kStreamMax * kFrames, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached, "envois");   // v31 (optional)
@@ -161,7 +161,7 @@ namespace brume {
 
     uint32_t Gpu::AllocImage(uint64_t size, uint32_t align) {
         const uint32_t off = Align(m_imgUsed, align);
-        if (off + size > kImgSize) return UINT32_MAX;
+        if (off + size > s_imgSize) return UINT32_MAX;
         m_imgUsed = off + (uint32_t)size;
         if (s_log) { char line[64]; snprintf(line, sizeof line, "  image +%x (%x octets)", off, (unsigned)size); s_log(line); }
         return off;

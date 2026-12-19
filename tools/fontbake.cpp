@@ -32,6 +32,7 @@ struct Style {
     float px;              // CSS px at scale 1
     float blur;            // CSS blur std-dev in px (0 = sharp)
     const char *chars;     // UTF-8
+    int width = 0;         // variable-font width axis (wdth, 50..125), 0 = the font's default
 };
 
 // Upper case for the lock screen texts (CSS text-transform: uppercase), digits, punctuation.
@@ -62,6 +63,35 @@ static const Style kStyles[] = {
     { "SetDesc",   "Outfit-wght.ttf",     300, 16.0f,  0.0f,  MIXED TITLE_EXTRA },
     { "SetOpt",    "Outfit-wght.ttf",     300, 20.0f,  0.0f,  MIXED TITLE_EXTRA },
 };
+// HalcyonNX v4 (Yass, 2026-12-03: « moderne et plat », « ambiance Wii, LED bleue, ultra futuriste »; docs/recherche-ui-halcyon/
+// 01-look-nintendo.md) - Nunito (rounded, friendly: the Wii's kind of letters) for the titles, the tabs and the clock (very
+// thin: a line of light), Figtree (clean, very legible small) for the small texts. Both SIL OFL (assets/fonts/OFL-*.txt).
+// The SAME style names in the same order (the engine's code names them), only the faces change.
+// fontbake OUT.h FONTDIR [CLOCKDIR|-] halcyon
+#define NUNITO "Nunito-wght.ttf"
+#define FIG "Figtree-wght.ttf"
+static const Style kStylesHalcyon[] = {
+    { "Clock",     NUNITO, 200, 150.0f, 0.0f,  "0123456789:" },
+    { "ClockGlow", NUNITO, 200, 150.0f, 11.0f, "0123456789:" },
+    { "Greet",     NUNITO, 700, 15.0f,  0.0f,  UPPER },
+    { "Date",      NUNITO, 600, 16.0f,  0.0f,  UPPER },
+    { "Button",    NUNITO, 800, 20.0f,  0.0f,  "ABXYLR" },
+    { "Hint",      FIG,    500, 15.0f,  0.0f,  MIXED },
+    { "TopBar",    NUNITO, 700, 21.0f,  0.0f,  MIXED },
+    { "GameTitle", NUNITO, 800, 30.0f,  0.0f,  MIXED TITLE_EXTRA },
+    { "GameItem",  FIG,    600, 21.0f,  0.0f,  MIXED TITLE_EXTRA },
+    { "GameInfo",  FIG,    600, 13.0f,  0.0f,  UPPER "/()" },
+    { "BtnSmall",  NUNITO, 800, 13.5f,  0.0f,  "ABXYLRZ+-" },
+    { "TabLabel",  NUNITO, 700, 18.0f,  0.0f,  MIXED },
+    { "HintBig",   FIG,    500, 19.0f,  0.0f,  MIXED TITLE_EXTRA },
+    { "PageTitle", NUNITO, 800, 40.0f,  0.0f,  MIXED },
+    { "SetSel",    NUNITO, 700, 27.0f,  0.0f,  MIXED TITLE_EXTRA },
+    { "SetDesc",   FIG,    500, 16.0f,  0.0f,  MIXED TITLE_EXTRA },
+    { "SetOpt",    NUNITO, 600, 20.0f,  0.0f,  MIXED TITLE_EXTRA },
+};
+static_assert(sizeof(kStylesHalcyon) == sizeof(kStyles), "the same styles, in the same order");
+static const Style *gStyles = kStyles;
+static const size_t kStyleN = sizeof(kStyles) / sizeof(kStyles[0]);
 static const float kScales[] = { 1.0f, 1.5f };
 
 // v45 - the clock's other fonts (all SIL OFL, assets/fonts/OFL-*.txt), in the order of Réglages > Brume > Police de l'heure
@@ -104,12 +134,25 @@ static void Blur(std::vector<float> &img, int w, int h, float sigma) {
 
 // One style into an atlas (W wide, Hmax tall) from the pen position; false = it does not fit.
 static bool BakeStyle(FT_Library lib, const char *dir, const char *file, int weight, float pxCss, float blur, const char *chars,
-                      float scale, std::vector<uint8_t> &atlas, int W, int Hmax, int &penX, int &penY, int &rowH, int &usedH, Baked &b) {
+                      float scale, std::vector<uint8_t> &atlas, int W, int Hmax, int &penX, int &penY, int &rowH, int &usedH, Baked &b,
+                      int width = 0) {
     FT_Face face;
     std::string path = std::string(dir) + "/" + file;
     if (FT_New_Face(lib, path.c_str(), 0, &face)) { fprintf(stderr, "font %s\n", path.c_str()); exit(1); }
-    FT_Fixed coord = (FT_Fixed)weight << 16;
-    FT_Set_Var_Design_Coordinates(face, 1, &coord);
+    // the variable axes by their tag (wght, wdth): a font may list them in any order
+    FT_MM_Var *mm = nullptr;
+    if (FT_HAS_MULTIPLE_MASTERS(face) && !FT_Get_MM_Var(face, &mm) && mm) {
+        std::vector<FT_Fixed> co(mm->num_axis);
+        for (FT_UInt i = 0; i < mm->num_axis; i++) {
+            const FT_Var_Axis &ax = mm->axis[i];
+            FT_Fixed v = ax.def;
+            if (ax.tag == FT_MAKE_TAG('w', 'g', 'h', 't')) v = (FT_Fixed)weight << 16;
+            if (ax.tag == FT_MAKE_TAG('w', 'd', 't', 'h') && width > 0) v = (FT_Fixed)width << 16;
+            co[i] = std::min(std::max(v, ax.minimum), ax.maximum);
+        }
+        FT_Set_Var_Design_Coordinates(face, mm->num_axis, co.data());
+        FT_Done_MM_Var(lib, mm);
+    }
     const float px = pxCss * scale;
     FT_Set_Char_Size(face, 0, (FT_F26Dot6)std::lround(px * 64.0f), 72, 72);
     // A blurred style is stored at a quarter resolution (it is smooth anyway).
@@ -155,20 +198,23 @@ static void PutF(FILE *f, float v) { fwrite(&v, 4, 1, f); }
 static void Put16(FILE *f, int v) { const uint16_t u = (uint16_t)v; fwrite(&u, 2, 1, f); }
 
 int main(int argc, char **argv) {
-    if (argc < 3) { fprintf(stderr, "usage: fontbake OUT.h FONTDIR\n"); return 1; }
+    if (argc < 3) { fprintf(stderr, "usage: fontbake OUT.h FONTDIR [CLOCKDIR|-] [halcyon]\n"); return 1; }
+    const bool halcyon = argc >= 5 && !strcmp(argv[4], "halcyon");
+    if (halcyon) gStyles = kStylesHalcyon;
+    const bool alts = argc >= 4 && strcmp(argv[3], "-") && !halcyon;   // the clock's other fonts: Brume's
     FT_Library lib;
     if (FT_Init_FreeType(&lib)) return 1;
     FILE *out = fopen(argv[1], "w");
     if (!out) return 1;
     fprintf(out, "// Generated by tools/fontbake.cpp - do not edit.\n#pragma once\n#include <cstdint>\n\n");
     fprintf(out, "namespace brume::fonts {\n\nenum Style {");
-    for (size_t s = 0; s < sizeof(kStyles) / sizeof(kStyles[0]); s++) fprintf(out, " k%s = %zu,", kStyles[s].name, s);
-    fprintf(out, " kStyleCount = %zu };\n\n", sizeof(kStyles) / sizeof(kStyles[0]));
+    for (size_t s = 0; s < kStyleN; s++) fprintf(out, " k%s = %zu,", gStyles[s].name, s);
+    fprintf(out, " kStyleCount = %zu };\n\n", kStyleN);
     fprintf(out, "struct Glyph { uint32_t cp; uint16_t x, y, w, h; float bx, by, adv; };\n");
     fprintf(out, "struct Face { const Glyph *glyphs; int count; float ascent, descent, gscale; };\n");
     fprintf(out, "struct Atlas { int w, h; const uint8_t *pixels; Face faces[kStyleCount]; };\n\n");
     fprintf(out, "// CSS font size of each style (menu px at scale 1).\ninline float kStylePx(int s) { static const float v[] = {");
-    for (const Style &st : kStyles) fprintf(out, " %.1ff,", st.px);
+    for (size_t s = 0; s < kStyleN; s++) fprintf(out, " %.1ff,", gStyles[s].px);
     fprintf(out, " }; return v[s]; }\n\n");
 
     int regionHs[2] = { 0, 0 };
@@ -179,12 +225,15 @@ int main(int argc, char **argv) {
         int penX = 1, penY = 1, rowH = 0, usedH = 0;
         std::vector<Baked> baked;
         int regionH = 0;
-        for (size_t si2 = 0; si2 < sizeof(kStyles) / sizeof(kStyles[0]); si2++) {
-            const Style &st = kStyles[si2];
+        for (size_t si2 = 0; si2 < kStyleN; si2++) {
+            const Style &st = gStyles[si2];
             Baked b;
-            if (!BakeStyle(lib, argv[2], st.file, st.weight, st.px, st.blur, st.chars, scale, atlas, W, 4096, penX, penY, rowH, usedH, b)) {
+            if (!BakeStyle(lib, argv[2], st.file, st.weight, st.px, st.blur, st.chars, scale, atlas, W, 4096, penX, penY, rowH, usedH, b, st.width)) {
                 fprintf(stderr, "atlas full\n"); return 1;
             }
+            // Halcyon: Saira and Exo 2 have big lower cases - their words sat ~0.12 em too high in the boxes laid out for
+            // Outfit; a taller ascent lowers the baseline by half of what it adds (Ui::Baseline). Not the clock (placed alone)
+            if (halcyon && st.px < 60.0f) b.ascent += 0.24f * st.px * scale;
             baked.push_back(b);
             if (si2 == 1) {                                  // v45: the clock band ends here (whole rows, a multiple of 4)
                 regionH = (usedH + 3) & ~3;
@@ -209,7 +258,7 @@ int main(int argc, char **argv) {
         fprintf(out, "} };\n\n");
         fprintf(stderr, "scale %.1f: atlas %dx%d (bande de l'heure : %d lignes)\n", scale, W, H, regionH);
         for (const ClockAlt &ca : kClockAlts) {
-            if (argc < 4) break;
+            if (!alts) break;
             std::vector<uint8_t> band((size_t)W * regionH, 0);
             Baked bc, bg;
             float f = 1.0f;

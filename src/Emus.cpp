@@ -1,6 +1,7 @@
 // Brume - v90: the emulators found by themselves; v93: every console of Consoles.hpp, RetroArch's cores, Tico's modules.
 // See Emus.hpp.
 #include "Emus.hpp"
+#include "Root.hpp"
 #include "Consoles.hpp"
 #include "Notify.hpp"
 #include "Lang.hpp"
@@ -19,8 +20,8 @@ namespace brume::emus {
     namespace {
         using consoles::kDefs;
         constexpr int kN = consoles::kCount;
-        constexpr const char *kKnownFile = "sdmc:/brume/emulateurs-detectes.txt";
-        constexpr const char *kEmuIni    = "sdmc:/brume/emulateurs.ini";
+        #define kKnownFile RootFile("emulateurs-detectes.txt")   // (the menu's own folder: Root.hpp)
+        #define kEmuIni    RootFile("emulateurs.ini")
 
         void Log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
         void Log(const char *fmt, ...) {
@@ -382,6 +383,81 @@ namespace brume::emus {
             closedir(d);
             return n;
         }
+    }
+
+    namespace {
+        bool ExtOf(const char *name, const char *const *list) {
+            const char *dot = strrchr(name, '.');
+            if (!dot) return false;
+            for (; *list; list++) if (!strcasecmp(dot, *list)) return true;
+            return false;
+        }
+        constexpr const char *kTracks[] = { ".bin", ".img", nullptr };          // a disc's data (its sheet stands for it)
+        constexpr const char *kSheets[] = { ".cue", ".ccd", ".toc", nullptr };   // a disc's sheet
+        constexpr const char *kLists[]  = { ".m3u", nullptr };                   // several discs, one game
+        bool DefExt(const char *name, const consoles::Def &d) {
+            const char *dot = strrchr(name, '.');
+            if (!dot) return false;
+            for (const char *e : d.ext) if (e && !strcasecmp(dot, e)) return true;
+            return false;
+        }
+        struct RomWalk { const consoles::Def *def; RomFn each; void *ctx; int given, budget; bool stop; };
+        void RomFolder(RomWalk &w, const char *dir, int depth) {
+            if (w.stop) return;
+            DIR *d = opendir(dir);
+            if (!d) return;
+            // 1. what the folder holds: a sheet? lists (their text, bounded: the discs they name)?
+            bool sheet = false;
+            char m3u[1024]; int mn = 0; m3u[0] = 0;
+            int seen = 0;
+            while (struct dirent *e = readdir(d)) {
+                if (++seen > 2000 || --w.budget <= 0) break;
+                if (e->d_name[0] == '.' || !DefExt(e->d_name, *w.def)) continue;
+                if (ExtOf(e->d_name, kSheets)) sheet = true;
+                if (ExtOf(e->d_name, kLists) && mn < (int)sizeof m3u - 2) {
+                    char p[320];
+                    if (snprintf(p, sizeof p, "%s/%s", dir, e->d_name) >= (int)sizeof p) continue;
+                    if (FILE *f = fopen(p, "rb")) {
+                        const size_t r = fread(m3u + mn, 1, sizeof m3u - 1 - mn, f);
+                        fclose(f);
+                        mn += (int)r; m3u[mn++] = '\n'; m3u[mn] = 0;
+                    }
+                }
+            }
+            if (mn >= (int)sizeof m3u) mn = (int)sizeof m3u - 1;
+            m3u[mn] = 0;
+            // 2. its games, then (depth 0) its folders, one level down
+            rewinddir(d);
+            seen = 0;
+            while (struct dirent *e = readdir(d)) {
+                if (w.stop || ++seen > 2000 || --w.budget <= 0 || qext_game_running()) { w.stop = w.stop || w.budget <= 0; break; }
+                if (e->d_name[0] == '.' || strlen(e->d_name) > 150 || strchr(e->d_name, '"')) continue;
+                char p[320];
+                if (snprintf(p, sizeof p, "%s/%s", dir, e->d_name) >= (int)sizeof p) continue;
+                if (DefExt(e->d_name, *w.def)) {
+                    if (sheet && ExtOf(e->d_name, kTracks)) continue;                                  // a track of a sheet's disc
+                    if (mn && !ExtOf(e->d_name, kLists) && strstr(m3u, e->d_name)) continue;            // a disc of a list
+                    w.given++;
+                    if (!w.each(w.ctx, p, e->d_name)) { w.stop = true; break; }
+                    continue;
+                }
+                if (depth > 0) continue;
+                if (e->d_type != DT_DIR && e->d_type != DT_UNKNOWN) continue;
+                struct stat st;
+                if (e->d_type == DT_UNKNOWN && (stat(p, &st) != 0 || !S_ISDIR(st.st_mode))) continue;
+                RomFolder(w, p, depth + 1);
+            }
+            closedir(d);
+        }
+    }
+
+    int ForEachRom(int console, RomFn each, void *ctx) {
+        if (!consoles::Emulated(console) || !each) return 0;
+        char dirs[4][96];
+        const int nd = RomDirs(kDefs[console].key, dirs, 4);
+        RomWalk w{ &kDefs[console], each, ctx, 0, 20000, false };
+        for (int k = 0; k < nd && !w.stop; k++) RomFolder(w, dirs[k], 0);
+        return w.given;
     }
 
     int RomDirs(const char *key, char (*out)[96], int max) {

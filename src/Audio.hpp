@@ -22,9 +22,13 @@ namespace brume::audio {
         // v80: a launch and the way back (tools/synth_entree.py, our own; optional: missing = the old dive sound / nothing).
         // The air (no pitch) is played as it is, in time with the picture; the tones are recorded on D, played in the key
         EntreePlongee, EntreeSalon, EntreeMonte, EntreeDescend, Sortie, SortieTon,
+        // v2.6 (HalcyonNX): a medium going into its console (tools/synth_supports.py, our own; optional: missing = nothing)
+        InsertCart, InsertDisc, InsertCard, InsertUmd, EjectCart, EjectDisc,   // (v2.7: back from a game, it comes out)
         kSoundCount };
 
     bool Init();                         // false = silent menu (missing files, no renderer); see Error()
+    // Halcyon (the second menu): load ONLY these sounds, and no nappe (call before Init). Brume never calls it: it loads them all.
+    void Only(const Sound *list, int n);
     const char *Error();
     void Shutdown();
 

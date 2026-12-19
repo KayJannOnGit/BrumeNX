@@ -42,6 +42,10 @@ namespace brume {
         void Boot(float now);                  // v87: power-on - the emblem first
         void Reset(float now);                 // locked, asleep (after sleep): the dark screen
         void Skip(float now);                  // v43: no lock screen (Réglages > Écran): the light comes up, the consoles arrive
+        // v2.0 (Yass, 2026-12-19: « pas la même animation que pour l'unlock de la console ») - asleep in a game: the last
+        // press does not open the console, it goes back into the game. Call after Reset (title: the game's name, or null)
+        void SetResume(bool on, const char *title);
+        bool Resuming() const { return m_resume; }
         void Input(float now, u64 down);       // v87: every button of the frame (Entry, while the wheel is not there)
         void Tap(float x, float y, float now); // v87: the finger
         void PressA(float now);
@@ -74,6 +78,8 @@ namespace brume {
         void WakeUp(float now);
         void GoSleep(float now);
         void Finale(float now);
+        void ResumeFinale(float now);          // v2.0: the way back into the game (the light breathed in, the game's name)
+        void DrawResume(Ui &ui, float now);
         bool Sleeping() const;
         void Go(Step s, float now);            // v87: to a step (its elements glide in, the others out)
         void Dim(float now, float to, float ox, float oy, float amp);   // a soft wave of light to `to`
@@ -119,6 +125,10 @@ namespace brume {
         int   m_nb = 0;
         // shock-wave springs for the texts: the date (y 178), the clock (y 280), the line and the step under it (y 420)
         float m_shP[3] = { 0, 0, 0 }, m_shV[3] = { 0, 0, 0 };
+        // v2.0 - back into a game
+        bool  m_resume = false;
+        float m_resumeAt = -100;
+        char  m_resumeTitle[96] = {};
     };
 
     float CubicBezier(float x1, float y1, float x2, float y2, float t);

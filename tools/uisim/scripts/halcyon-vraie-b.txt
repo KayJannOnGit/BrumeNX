@@ -1,0 +1,13 @@
+# real library: the PS2
+0.1 demo vrais
+0.6 press A
+1.1 press A
+1.4 press A
+2.2 press A
+4.4 press Right
+5.8 shot hvb-ps2
+6.0 press A
+8.0 shot hvb-ps2-jeux
+8.2 press Right
+8.35 press Right
+9.4 shot hvb-ps2-jeux-2

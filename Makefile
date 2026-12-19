@@ -1,8 +1,15 @@
 # Brume - our own HOME menu, built as a qlaunch-ext module (.dnro).
 # Run in WSL (archlinux): make BUILD=/root/brume-build   (see scripts/build.sh)
+# or on macOS:            make BUILD=~/Dev/brume-deps/brume-build   (see docs/DEVELOPPEMENT.md, « Compiler sur Mac »)
 
-QEXT_DIR  ?= /root/qlaunch-ext
-LIBNX     ?= /root/libnx-master-install/opt/devkitpro/libnx
+# DEPS: where qlaunch-ext and libnx master live (/root in WSL, ~/Dev/brume-deps on the Mac)
+ifeq ($(shell uname -s),Darwin)
+DEPS      ?= $(HOME)/Dev/brume-deps
+else
+DEPS      ?= /root
+endif
+QEXT_DIR  ?= $(DEPS)/qlaunch-ext
+LIBNX     ?= $(DEPS)/libnx-master-install/opt/devkitpro/libnx
 DEVKITPRO ?= /opt/devkitpro
 BUILD     ?= build
 
@@ -18,7 +25,7 @@ FLAGS    := -g -O2 -Wall -ffunction-sections -fdata-sections $(ARCH) -D__SWITCH_
             -I$(LIBNX)/include -I$(NEKO)/include -I$(BUILD)
 CXXFLAGS := $(FLAGS) -std=gnu++20 -fno-rtti -fno-exceptions -fno-threadsafe-statics
 
-SHADERS := fullscreen_vsh haze_fsh glass_fsh glassfront_fsh ui_vsh ui_fsh mesh_vsh mesh_fsh icon_fsh cubequad_vsh box_fsh verre_fsh glassbg_fsh glasscube_fsh cubebox_vsh uilite_fsh uisurf_fsh
+SHADERS := fullscreen_vsh haze_fsh glass_fsh glassfront_fsh ui_vsh ui_fsh mesh_vsh mesh_fsh icon_fsh cubequad_vsh box_fsh verre_fsh glassbg_fsh glasscube_fsh cubebox_vsh uilite_fsh uisurf_fsh halcyon_fsh halcyonbg_fsh
 DKSH    := $(patsubst %,$(BUILD)/sh/%.dksh,$(SHADERS))
 OBJS    := $(BUILD)/Entry.o $(BUILD)/Gpu.o $(BUILD)/Ui.o $(BUILD)/Lock.o $(BUILD)/Audio.o $(BUILD)/Assets.o $(BUILD)/Wheel.o $(BUILD)/Games.o $(BUILD)/System.o $(BUILD)/Settings.o $(BUILD)/Haptics.o $(BUILD)/Shelf.o $(BUILD)/Jpeg.o $(BUILD)/Album.o $(BUILD)/Apps.o $(BUILD)/Pads.o $(BUILD)/Profiles.o $(BUILD)/Nextendo.o $(BUILD)/Covers.o $(BUILD)/Notify.o $(BUILD)/Popup.o $(BUILD)/Ntp.o $(BUILD)/Lang.o $(BUILD)/Theme.o $(BUILD)/Clock.o $(BUILD)/DatePages.o $(BUILD)/stub.o $(BUILD)/crt0.o
 
@@ -127,9 +134,12 @@ $(BUILD)/ui_layout.h: assets/ui/layout.json tools/ui2h.py
 $(BUILD)/fontbake: tools/fontbake.cpp
 	@mkdir -p $(BUILD)
 	g++ -O2 -std=c++17 $< -o $@ $$(pkg-config --cflags --libs freetype2)
+# FONTSET=halcyon: HalcyonNX's faces (Saira, Exo 2: tools/fontbake.cpp), in its OWN build folder (BUILD=/root/halcyon-build):
+# every object reads fonts.h, so the two menus never share one
+FONTSET ?=
 $(BUILD)/fonts.h: $(BUILD)/fontbake $(wildcard assets/fonts/*.ttf)
 	@mkdir -p $(BUILD)/polices
-	$(BUILD)/fontbake $@ assets/fonts $(BUILD)/polices
+	$(BUILD)/fontbake $@ assets/fonts $(if $(FONTSET),- $(FONTSET),$(BUILD)/polices)
 
 # Shaders: GLSL 460 -> deko3d binaries (uam). Fragment shaders get common.glsl
 # (the shared uniform block) after the #version line.
@@ -223,3 +233,22 @@ $(BUILD)/Clock.o: src/Clock.cpp src/Clock.hpp
 $(BUILD)/DatePages.o: src/DatePages.cpp src/DatePages.hpp src/Clock.hpp src/Audio.hpp src/Ease.hpp src/Haptics.hpp src/Lang.hpp src/Notify.hpp src/Popup.hpp src/Settings.hpp src/Ui.hpp src/Gpu.hpp $(BUILD)/fonts.h
 	@mkdir -p $(BUILD)
 	$(A64)g++ $(CXXFLAGS) -c $< -o $@
+
+# Halcyon - BrumeNX's second menu, bright and Nintendo-like: the same engine (every object but Brume's
+# Entry), its own Entry (halcyon/Entry.cpp), its own module. make halcyon BUILD=... -> $(BUILD)/halcyon.dnro
+# every halcyon/*.cpp becomes $(BUILD)/halcyon_<name>.o
+HALCYON_SRC  = $(wildcard halcyon/*.cpp)
+HALCYON_OWN  = $(patsubst halcyon/%.cpp,$(BUILD)/halcyon_%.o,$(HALCYON_SRC))
+HALCYON_OBJS = $(filter-out $(BUILD)/Entry.o $(BUILD)/stub.o $(BUILD)/crt0.o,$(OBJS)) $(HALCYON_OWN) $(BUILD)/stub.o $(BUILD)/crt0.o
+halcyon: $(BUILD)/halcyon.dnro
+$(BUILD)/halcyon_%.o: halcyon/%.cpp $(wildcard halcyon/*.hpp) $(wildcard src/*.hpp) $(BUILD)/shaders.h $(BUILD)/fonts.h
+	@mkdir -p $(BUILD)
+	$(A64)g++ $(CXXFLAGS) -c $< -o $@
+$(BUILD)/halcyon.elf: $(HALCYON_OBJS)
+	$(A64)g++ -specs=$(DLINK)/tools/module.specs -g $(ARCH) -shared -nodefaultlibs \
+	    -Wl,--export-dynamic -Wl,-Bsymbolic -Wl,--gc-sections -Wl,-z,nopack-relative-relocs \
+	    -Wl,-Map,$(BUILD)/halcyon.map -o $@ $(HALCYON_OBJS) -lgcc
+	$(A64)nm -D -u $@ | awk '{print $$NF}' | sort -u > $(BUILD)/halcyon.undef
+$(BUILD)/halcyon.dnro: $(BUILD)/halcyon.elf
+	python3 $(DLINK)/tools/elf2dnro.py $< $@
+.PHONY: halcyon

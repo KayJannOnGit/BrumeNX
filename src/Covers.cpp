@@ -2,6 +2,7 @@
 // The way the PC tool (tools/art-builder/art_builder.py) does it, written again for the console: same sources, same names,
 // same texture ('BTEX', u32 w, h, levels, aspect x 1000, then BC1 levels; 256 x 512 / 512 x 256 / 256 x 256, 3 levels).
 #include "Covers.hpp"
+#include "Root.hpp"
 #include "Lang.hpp"
 #include "Notify.hpp"
 #include "Nextendo.hpp"
@@ -12,6 +13,7 @@
 #include "Consoles.hpp"
 #include "Spotify.hpp"
 #include <zlib.h>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -33,6 +35,7 @@ namespace brume::covers {
 
     void (*s_log)(const char *) = nullptr;
     void (*s_toast)(float, const char *) = nullptr;
+    bool s_supports = false;
 
     namespace {
         struct Sys { const char *folder, *repo; };
@@ -129,6 +132,7 @@ namespace brume::covers {
             u32 *hrow = nullptr, *acc = nullptr; int accN = 0, dy = 0;
             int *xs = nullptr, *xe = nullptr;
             bool bad = false, done = false, started = false;
+            int ax0 = 1 << 30, ay0 = 1 << 30, ax1 = -1, ay1 = -1;   // (v1.5: the opaque part, in source pixels)
             u8 zbuf[8192];
         };
         void* ZAlloc(void *, unsigned items, unsigned size) { return calloc(items, size); }
@@ -204,6 +208,7 @@ namespace brume::covers {
                         default: R = px[0]; G = px[s]; B = px[2 * s]; A = px[3 * s]; break;
                     }
                 }
+                if (A > 24) { if (x < p.ax0) p.ax0 = x; if (x > p.ax1) p.ax1 = x; if (p.y < p.ay0) p.ay0 = p.y; if (p.y > p.ay1) p.ay1 = p.y; }
                 if (A != 255) { R = R * A / 255; G = G * A / 255; B = B * A / 255; }
                 p.rgb[x * 3] = (u8)R; p.rgb[x * 3 + 1] = (u8)G; p.rgb[x * 3 + 2] = (u8)B;
             }
@@ -433,7 +438,12 @@ namespace brume::covers {
         // the card 14 days. Then its medium front cover (coverM, ~352 x 570 JPEG): French box first, then the English, the
         // American, the Japanese one. Same rules as the rest: one request at a time with the pause, misses noted.
         constexpr const char *kTdbHost = "www.gametdb.com", *kArtHost = "art.gametdb.com";
-        constexpr const char *kTdbIdx[2] = { "sdmc:/brume/jaquettes/switch/gametdb-fr.txt", "sdmc:/brume/jaquettes/switch/gametdb-en.txt" };
+        // GameTDB's two indexes, in the menu's own folder (Root.hpp: sdmc:/brume or sdmc:/halcyon)
+        const char *TdbIdx(int l) {
+            static char p[2][96];
+            snprintf(p[l & 1], sizeof p[0], "%s/jaquettes/switch/gametdb-%s.txt", Root(), (l & 1) ? "en" : "fr");
+            return p[l & 1];
+        }
         constexpr const char *kTdbLang[2] = { "FR", "EN" };
         constexpr const char *kTdbRegions[4] = { "FR", "EN", "US", "JA" };
         constexpr int kJpgMax = 512 * 1024;
@@ -526,14 +536,14 @@ namespace brume::covers {
         }
         // the title lists, fresh enough (14 days) or fetched again
         void EnsureIndex(int &asked) {
-            mkdir("sdmc:/brume/jaquettes/switch", 0777);
+            mkdir(RootFile("jaquettes"), 0777); mkdir(RootFile("jaquettes/switch"), 0777);
             for (int l = 0; l < 2 && !Stop(); l++) {
                 struct stat st;
                 const time_t t = time(nullptr);
-                if (stat(kTdbIdx[l], &st) == 0 && st.st_size > 1000 && t > st.st_mtime && t - st.st_mtime < 14 * 86400) continue;
+                if (stat(TdbIdx(l), &st) == 0 && st.st_size > 1000 && t > st.st_mtime && t - st.st_mtime < 14 * 86400) continue;
                 Pause(asked);
                 char tmp[96], path[64];
-                snprintf(tmp, sizeof tmp, "%s.tmp", kTdbIdx[l]);
+                snprintf(tmp, sizeof tmp, "%s.tmp", TdbIdx(l));
                 snprintf(path, sizeof path, "/switchtdb.txt?LANG=%s", kTdbLang[l]);
                 Item("GameTDB");
                 Blob *b = new (std::nothrow) Blob();
@@ -543,7 +553,7 @@ namespace brume::covers {
                 bool ok = b->f && st2 == 200 && !b->over;
                 if (b->f) ok = fclose(b->f) == 0 && ok;
                 delete b;
-                if (ok) { remove(kTdbIdx[l]); ok = rename(tmp, kTdbIdx[l]) == 0; }
+                if (ok) { remove(TdbIdx(l)); ok = rename(tmp, TdbIdx(l)) == 0; }
                 if (!ok) remove(tmp);
                 if (st2 < 0) { s_netFail = true; return; }
             }
@@ -570,7 +580,7 @@ namespace brume::covers {
             if (loose && !longWant && !longHead) return 0;
             int n = 0;
             for (int l = 0; l < 2 && n < 3; l++) {
-                FILE *f = fopen(kTdbIdx[l], "rb");
+                FILE *f = fopen(TdbIdx(l), "rb");
                 if (!f) continue;
                 while (n < 3 && fgets(line, sizeof line, f)) {
                     char *eq = strstr(line, " = ");
@@ -672,6 +682,238 @@ namespace brume::covers {
             return res;
         }
 
+        // ---- v1.5 (HalcyonNX, Yass 2026-12-02: « qu'il télécharge absolument tous les supports physiques réalistes, au bon
+        // format »): the scan of each game's REAL disc, and the photo of its REAL cartridge's front, from the LaunchBox Games
+        // Database's public images - found with Cartouche's tables (GPL-3: sdmc:/halcyon/donnees/supports/<table>.tsv, shipped
+        // in the package: its names, alternate names, regions and image files). A disc is kept whole (256 x 256); a cartridge's
+        // LABEL is cut from its photo at its model's own frame (Cartouche's profiles.json: the front's proportions, the label's
+        // place on it) - a photo of another shape (taken at an angle, another shell) is noted missing, never stretched. Written
+        // to sdmc:/halcyon/supports/<console>/<rom name>.btex (256 x 256, the label stretched to the square: the 3D label maps it
+        // back). Only when s_supports (HalcyonNX); the same rules as the covers (one request at a time, the pause, misses noted).
+        constexpr const char *kLbHost = "images.launchbox-app.com";
+        struct Front { float prop, l, t, w, h; };
+        struct SupSys { const char *folder, *table; bool disc; Front f[2]; int nf; };
+        const SupSys kSup[] = {
+            { "ps2", "ps2", true, {}, 0 }, { "gamecube", "gc", true, {}, 0 }, { "ps1", "psx", true, {}, 0 },
+            { "gba", "gba", false, { { 1.74f, 0.147f, 0.218f, 0.706f, 0.628f } }, 1 },
+            { "n64", "n64", false, { { 1.514f, 0.249f, 0.089f, 0.503f, 0.841f } }, 1 },
+            { "nes", "nes", false, { { 0.895f, 0.397f, 0.0f, 0.472f, 0.68f }, { 1.545f, 0.074f, 0.104f, 0.852f, 0.634f } }, 2 },
+            { "snes", "snes", false, { { 1.41f, 0.09f, 0.06f, 0.82f, 0.4f }, { 1.57f, 0.177f, 0.017f, 0.647f, 0.432f } }, 2 },
+            { "gb", "gb", false, { { 0.885f, 0.124f, 0.285f, 0.752f, 0.577f } }, 1 },
+            // v1.8 - our own tables (brume/assets/supports, made from the same dump by Cartouche's scripts/launchbox_art.py): the
+            // PSP's UMD (« Disc »: a photo of the shell, its sticker cut - tools/halcyon-bake/supports.py's umd), the DS card,
+            // the Mega Drive and Master System cartridges (Cartouche's fronts); the UMD: its disc, seen through the shell's window
+            { "psp", "psp", true, {}, 0 },                // (LaunchBox's « Disc » of a UMD: the disc's printed face, round - whole)
+            { "ds", "ds", false, { { 0.943f, 0.076f, 0.157f, 0.848f, 0.714f } }, 1 },
+            { "megadrive", "megadrive", false, { { 1.543f, 0.135f, 0.012f, 0.73f, 0.89f } }, 1 },   // (v1.9: measured on its photos, EU = US)
+            { "mastersystem", "mastersystem", false, { { 1.565f, 0.028f, 0.304f, 0.944f, 0.638f } }, 1 },
+            { "gamegear", "gamegear", false, { { 0.982f, 0.10f, 0.184f, 0.805f, 0.572f } }, 1 },   // (v1.9: measured on its photos)
+        };
+        // v2.4 - the native ports: their ORIGINAL game's real disc (Cartouche's Xbox / Xbox 360 tables: the same dump), by a short
+        // table of the known ports (their folder in sdmc:/switch -> the original's system and name); kept by the .nro's name
+        struct PortDef { const char *folder, *table, *name; };
+        const PortDef kPortDefs[] = {
+            { "mcdub3-nx", "xbox", "Midnight Club 3: Dub Edition" }, { "mcdub3remix-nx", "xbox", "Midnight Club 3: Dub Edition Remix" },
+            { "nfsmw-nx", "xbox360", "Need for Speed: Most Wanted" }, { "nfscx", "xbox", "Need for Speed: Carbon" },
+            { "nfsu2x", "xbox", "Need for Speed: Underground 2" }, { "jsrf-unleashed", "xbox", "Jet Set Radio Future" },
+            { "skate3", "xbox360", "Skate 3" }, { "gtaiv-nx", "xbox360", "Grand Theft Auto IV" }, { "bo2-nx", "xbox360", "Call of Duty: Black Ops II" },
+        };
+        const SupSys kSupPort = { "ports", "xbox", true, {}, 0 };
+        // the Switch game card (its label: Cartouche's switch_card front), by the game's name, kept by title id
+        const SupSys kSupSwitch = { "switch", "switch", false, { { 0.677f, 0.071f, 0.161f, 0.857f, 0.79f } }, 1 };
+        constexpr int kSupLine = 16384;
+        char *s_supLine = nullptr;                       // (the worker's: one table line)
+        // a name compared the tables' way (tools/halcyon-bake/disques.py: norm): ascii lower case, no (region) [tags], « & » = and,
+        // letters and digits only, no « the / a / an »
+        void SupNorm(const char *in, int n, char *out, int cap) {
+            char tmp[400]; int k = 0, depth = 0;
+            for (int i = 0; i < n && in[i] && k < (int)sizeof tmp - 6; i++) {
+                const unsigned char c = (unsigned char)in[i];
+                if (c == '(' || c == '[') { depth++; continue; }
+                if (c == ')' || c == ']') { if (depth) depth--; tmp[k++] = ' '; continue; }
+                if (depth) continue;
+                if (c == '&') { memcpy(tmp + k, " and ", 5); k += 5; continue; }
+                if (c >= 0x80) continue;                     // (accents dropped)
+                tmp[k++] = (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ? (char)c : ' ');
+            }
+            tmp[k] = 0;
+            int o = 0;
+            for (char *w = strtok(tmp, " "); w; w = strtok(nullptr, " ")) {
+                if (!strcmp(w, "the") || !strcmp(w, "a") || !strcmp(w, "an")) continue;
+                const int l = (int)strlen(w);
+                if (o + l + 2 >= cap) break;
+                if (o) out[o++] = ' ';
+                memcpy(out + o, w, (size_t)l); o += l;
+            }
+            out[o] = 0;
+        }
+        bool ImgName(const char *s, int n) {             // a LaunchBox image file name, nothing else (it goes in the URL)
+            if (n < 5 || n > 90) return false;
+            for (int i = 0; i < n; i++) { const char c = s[i]; if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.')) return false; }
+            return !strncasecmp(s + n - 4, ".png", 4) || !strncasecmp(s + n - 4, ".jpg", 4);
+        }
+        // the image of rom (its file's name) in table: the file's region first (Europe, then North America, then Japan)
+        bool FindSupport(const char *table, const char *rom, char *img, int cap) {
+            if (!s_supLine && !(s_supLine = (char *)malloc(kSupLine))) return false;
+            char key[300], path[160];
+            SupNorm(rom, (int)strlen(rom), key, sizeof key);
+            if (!key[0]) return false;
+            char low[300]; snprintf(low, sizeof low, "%s", rom);
+            for (char *q = low; *q; q++) if (*q >= 'A' && *q <= 'Z') *q = (char)(*q - 'A' + 'a');
+            const int want = strstr(low, "europe") || strstr(low, "france") || strstr(low, "(e)") ? 0 : (strstr(low, "usa") || strstr(low, "(u)") ? 1 : (strstr(low, "japan") || strstr(low, "(j)") ? 2 : 0));
+            snprintf(path, sizeof path, "%s/donnees/supports/%s.tsv", Root(), table);
+            FILE *f = fopen(path, "rb");
+            if (!f) return false;
+            bool found = false;
+            while (!found && fgets(s_supLine, kSupLine, f)) {
+                if (s_supLine[0] == '#') continue;
+                char *t1 = strchr(s_supLine, '\t'); if (!t1) continue;
+                char *t2 = strchr(t1 + 1, '\t'); if (!t2) continue;
+                char nm[300];
+                bool match = false;
+                SupNorm(s_supLine, (int)(t1 - s_supLine), nm, sizeof nm);
+                match = !strcmp(nm, key);
+                for (char *a = t1 + 1; !match && a < t2; ) {          // the alternate names, « | » between them
+                    char *e = a; while (e < t2 && *e != '|') e++;
+                    SupNorm(a, (int)(e - a), nm, sizeof nm);
+                    match = nm[0] && !strcmp(nm, key);
+                    a = e + 1;
+                }
+                if (!match) continue;
+                char *imgs = t2 + 1; imgs[strcspn(imgs, "\r\n")] = 0;
+                // Region=file;Region=file...: the wanted region's, else the first
+                static const char *const kRegs[3][6] = { { "Europe", "United Kingdom", "France", "Germany", "Spain", "Italy" },
+                                                          { "North America", "United States", "", "", "", "" }, { "Japan", "", "", "", "", "" } };
+                char first[96] = "", best[96] = "", alt[3][96] = { "", "", "" }, world[96] = "";   // (no file in its region: World, USA, Europe, Japan)
+                for (char *p = imgs; *p; ) {
+                    char *e = strchr(p, ';'); if (!e) e = p + strlen(p);
+                    char *eq = (char *)memchr(p, '=', (size_t)(e - p));
+                    if (eq && ImgName(eq + 1, (int)(e - eq - 1))) {
+                        char file[96]; snprintf(file, sizeof file, "%.*s", (int)(e - eq - 1), eq + 1);
+                        if (!first[0]) snprintf(first, sizeof first, "%s", file);
+                        if (!world[0] && eq - p == 5 && !strncmp(p, "World", 5)) snprintf(world, sizeof world, "%s", file);
+                        for (int g = 0; g < 3; g++)
+                            for (int r = 0; r < 6; r++)
+                                if (kRegs[g][r][0] && (int)strlen(kRegs[g][r]) == (int)(eq - p) && !strncmp(p, kRegs[g][r], (size_t)(eq - p))) {
+                                    if (g == want && !best[0]) snprintf(best, sizeof best, "%s", file);
+                                    if (!alt[g][0]) snprintf(alt[g], sizeof alt[g], "%s", file);
+                                }
+                    }
+                    p = *e ? e + 1 : e;
+                }
+                const char *pick = best[0] ? best : world[0] ? world : alt[1][0] ? alt[1] : alt[0][0] ? alt[0] : alt[2][0] ? alt[2] : first;
+                if (pick[0]) { snprintf(img, (size_t)cap, "%s", pick); found = true; }
+            }
+            fclose(f);
+            return found;
+        }
+        // a JPEG's size (its frame header), 0 if not found
+        bool JpegSize(const u8 *d, int n, int &w, int &h) {
+            for (int i = 2; i + 9 < n; ) {
+                if (d[i] != 0xFF) { i++; continue; }
+                const int m = d[i + 1];
+                if (m == 0xD8 || m == 0x01 || (m >= 0xD0 && m <= 0xD7)) { i += 2; continue; }
+                const int len = (d[i + 2] << 8) | d[i + 3];
+                if ((m >= 0xC0 && m <= 0xC3) || (m >= 0xC5 && m <= 0xC7) || (m >= 0xC9 && m <= 0xCB) || (m >= 0xCD && m <= 0xCF)) {
+                    h = (d[i + 5] << 8) | d[i + 6]; w = (d[i + 7] << 8) | d[i + 8];
+                    return w >= 16 && h >= 16;
+                }
+                i += 2 + len;
+            }
+            return false;
+        }
+        // the label out of the medium's picture (src: sw x sh RGBA; the medium's opaque part ox0..ox1, oy0..oy1 in it) into
+        // 256 x 256 (bilinear); a disc: its opaque part whole. false: no front of this console has that shape
+        // (prop: the medium's real width / height - the picture may be squeezed into its texture)
+        bool CutLabel(const SupSys &s, const u8 *src, int sw, int sh, float ox0, float oy0, float ox1, float oy1, float prop, u8 *out, int &aspect) {
+            float l = 0, t = 0, w = 1, h = 1;
+            aspect = 1000;
+            if (!s.disc) {
+                int k = -1;
+                for (int i = 0; i < s.nf && k < 0; i++) if (fabsf(prop / s.f[i].prop - 1.0f) <= 0.06f) k = i;
+                if (k < 0) return false;
+                l = s.f[k].l; t = s.f[k].t; w = s.f[k].w; h = s.f[k].h;
+                aspect = (int)(s.f[k].prop * w / h * 1000.0f);
+            }
+            const float x0 = ox0 + l * (ox1 - ox0), y0 = oy0 + t * (oy1 - oy0), xw = w * (ox1 - ox0), yh = h * (oy1 - oy0);
+            for (int y = 0; y < 256; y++)
+                for (int x = 0; x < 256; x++) {
+                    float fx = x0 + (x + 0.5f) / 256.0f * xw - 0.5f, fy = y0 + (y + 0.5f) / 256.0f * yh - 0.5f;
+                    if (fx < 0) fx = 0; if (fy < 0) fy = 0; if (fx > sw - 1.001f) fx = sw - 1.001f; if (fy > sh - 1.001f) fy = sh - 1.001f;
+                    const int ix = (int)fx, iy = (int)fy; const float ax = fx - ix, ay = fy - iy;
+                    const u8 *a = src + ((size_t)iy * sw + ix) * 4, *b = a + (size_t)sw * 4;
+                    for (int c = 0; c < 4; c++)
+                        out[((size_t)y * 256 + x) * 4 + c] = (u8)((a[c] * (1 - ax) + a[4 + c] * ax) * (1 - ay) + (b[c] * (1 - ax) + b[4 + c] * ax) * ay + 0.5f);
+                }
+            return true;
+        }
+        Result_ FetchSupport(const SupSys &s, const char *img, const char *dst, int &asked) {
+            char path[128];
+            snprintf(path, sizeof path, "/%s", img);
+            const int n = (int)strlen(img);
+            u8 *lab = (u8 *)malloc(256 * 256 * 4);
+            if (!lab) return kSkip;
+            Result_ res = kMissing;
+            Pause(asked);
+            if (Stop()) { free(lab); return kStopped; }
+            if (!strncasecmp(img + n - 4, ".png", 4)) {      // a PNG: decoded as it arrives (its opaque part measured on the way)
+                Job *j = (Job *)malloc(sizeof(Job));
+                if (!j) { free(lab); return kSkip; }
+                new (j) Job();
+                int r = nextendo::Https(kLbHost, path, !s_noVerifyTdb, "image/png", Sink, j, s_why, (int)sizeof s_why);
+                if (r < 0 && !s_noVerifyTdb && !strncmp(s_why, "TLS", 3) && !j->png.started) {
+                    s_noVerifyTdb = true; PngFree(j->png); j->~Job(); new (j) Job();
+                    r = nextendo::Https(kLbHost, path, false, "image/png", Sink, j, s_why, (int)sizeof s_why);
+                }
+                if (j->stop || Stop()) res = kStopped;
+                else if (r < 0 && !j->png.started) res = kNet;
+                else if (j->status == 404 || j->png.bad || !j->png.started) res = kMissing;
+                else if (j->status != 200) { res = kNet; snprintf(s_why, sizeof s_why, "HTTP %d", j->status); }
+                else if (j->png.y < j->png.H) { res = kNet; snprintf(s_why, sizeof s_why, "image coupee"); }
+                else {
+                    Png &p = j->png;
+                    while (p.dy < p.h) { if (p.dy > 0 && p.accN == 0) memcpy(p.out + (size_t)p.dy * p.w * 4, p.out + (size_t)(p.dy - 1) * p.w * 4, (size_t)p.w * 4); else EmitRow(p, p.dy); p.dy++; }
+                    float ox0 = 0, oy0 = 0, ox1 = (float)p.w, oy1 = (float)p.h;
+                    if (p.ax1 > p.ax0 && p.ay1 > p.ay0) {        // (its opaque part, in the texture's pixels)
+                        ox0 = p.ax0 * (float)p.w / p.W; ox1 = (p.ax1 + 1) * (float)p.w / p.W;
+                        oy0 = p.ay0 * (float)p.h / p.H; oy1 = (p.ay1 + 1) * (float)p.h / p.H;
+                    }
+                    const float prop = (ox1 - ox0) * p.W / p.w / fmaxf((oy1 - oy0) * p.H / p.h, 1.0f);   // (in the source's pixels)
+                    int aspect = 1000;
+                    if (CutLabel(s, p.out, p.w, p.h, ox0, oy0, ox1, oy1, prop, lab, aspect))
+                        res = WriteBtexRGBA(lab, 256, 256, aspect, dst) ? kGot : kNet;
+                    else res = kMissing;
+                }
+                PngFree(j->png);
+                j->~Job(); free(j);
+            } else {                                          // a JPEG: whole, then decoded at its own proportions
+                u8 *jpg = (u8 *)malloc(kJpgMax);
+                Blob *b = new (std::nothrow) Blob();
+                if (!jpg || !b) res = kSkip;
+                else {
+                    b->mem = jpg; b->memCap = kJpgMax;
+                    const int st = Get(kLbHost, path, "image/jpeg", *b);
+                    int w = 0, h = 0;
+                    if (Stop()) res = kStopped;
+                    else if (st < 0) res = kNet;
+                    else if (st != 200 || b->over || b->memN < 64 || !JpegSize(jpg, b->memN, w, h)) res = kMissing;
+                    else {
+                        const float a = (float)w / h;
+                        const int dw = a >= 1 ? 512 : (int)(512 * a) & ~3, dh = a >= 1 ? ((int)(512 / a) & ~3) : 512;
+                        u8 *pic = (u8 *)malloc((size_t)dw * dh * 4);
+                        int aspect = 1000;
+                        if (!pic) res = kSkip;
+                        else if (!DecodeJpegTo(jpg, b->memN, pic, dw, dh)) res = kSkip;
+                        else if (CutLabel(s, pic, dw, dh, 0, 0, (float)dw, (float)dh, a, lab, aspect)) res = WriteBtexRGBA(lab, 256, 256, aspect, dst) ? kGot : kNet;
+                        free(pic);
+                    }
+                }
+                delete b; free(jpg);
+            }
+            free(lab);
+            return res;
+        }
+
         // ---- the run ----
         bool IsRom(const char *n) {
             const char *dot = strrchr(n, '.');
@@ -683,7 +925,7 @@ namespace brume::covers {
         // noted before are asked once more
         char *LoadMiss(const char *folder, const char *file = "introuvables.txt") {   // one name a line, « \n » first (for the search)
             char path[160];
-            snprintf(path, sizeof path, "sdmc:/brume/jaquettes/%s/%s", folder, file);
+            snprintf(path, sizeof path, "%s/jaquettes/%s/%s", Root(), folder, file);
             char *b = (char *)calloc(1, kMissMax + 2);
             if (!b) return nullptr;
             b[0] = '\n';
@@ -698,7 +940,7 @@ namespace brume::covers {
         }
         void AddMiss(const char *folder, const char *base, const char *file = "introuvables.txt") {
             char path[160];
-            snprintf(path, sizeof path, "sdmc:/brume/jaquettes/%s/%s", folder, file);
+            snprintf(path, sizeof path, "%s/jaquettes/%s/%s", Root(), folder, file);
             if (FILE *f = fopen(path, "ab")) { fprintf(f, "%s\n", base); fclose(f); }
         }
         bool Base(const char *file, char *base, int cap) {
@@ -709,7 +951,7 @@ namespace brume::covers {
         // each rom of each console that has neither a cover nor a « missing » note; count = true: only count them
         int Walk(bool count) {
             int n = 0, asked = 0;
-            mkdir("sdmc:/brume/jaquettes", 0777);
+            mkdir(RootFile("jaquettes"), 0777);
             for (int si = 0; si < kSysList.n; si++) {
               const Sys &s = kSysList.s[si];
               char dirs[4][96];                          // v90: every folder people name that way (ps2, PS2, playstation2...; v93: + Tico's)
@@ -718,7 +960,7 @@ namespace brume::covers {
                 DIR *d = opendir(dirs[dk]);
                 if (!d) continue;
                 char jdir[96];
-                snprintf(jdir, sizeof jdir, "sdmc:/brume/jaquettes/%s", s.folder);
+                snprintf(jdir, sizeof jdir, "%s/jaquettes/%s", Root(), s.folder);
                 mkdir(jdir, 0777);
                 char *miss = LoadMiss(s.folder);
                 while (struct dirent *e = readdir(d)) {
@@ -769,9 +1011,10 @@ namespace brume::covers {
               }
               if (Stop() || (!count && s_netFail)) break;
             }
-            // v77 - the Switch games: GameTDB's box, by name (sdmc:/brume/jaquettes/switch/<title id>.btex)
+            // v77 - the Switch games: GameTDB's box, by name (sdmc:/brume/jaquettes/switch/<title id>.btex; HalcyonNX v3.1: again,
+            // for the shelf's red boxes only - never printed on a game card)
             if (s_sw && s_swN > 0 && !Stop() && !(!count && s_netFail)) {
-                const char *jdir = "sdmc:/brume/jaquettes/switch";
+                char jdir[64]; snprintf(jdir, sizeof jdir, "%s/jaquettes/switch", Root());
                 mkdir(jdir, 0777);
                 char *miss = LoadMiss("switch", kSwMiss);
                 for (int i = 0; i < s_swN; i++) {
@@ -794,6 +1037,128 @@ namespace brume::covers {
                     St(s_done, Ld(s_done) + 1);
                 }
                 free(miss);
+            }
+            // v1.5 - the real media (HalcyonNX: s_supports): sdmc:/halcyon/supports/<console>/<rom name>.btex
+            if (s_supports && !Stop() && !(!count && s_netFail)) {
+                char top[64]; snprintf(top, sizeof top, "%s/supports", Root());
+                mkdir(top, 0777);
+                for (const SupSys &s : kSup) {
+                    if (Stop() || (!count && s_netFail)) break;
+                    char dirs[4][96];
+                    const int nd = emus::RomDirs(s.folder, dirs, 4);
+                    char sdir[96], missPath[140];
+                    snprintf(sdir, sizeof sdir, "%s/%s", top, s.folder);
+                    snprintf(missPath, sizeof missPath, "%s/introuvables.txt", sdir);
+                    char *miss = nullptr;
+                    for (int dk = 0; dk < nd; dk++) {
+                        DIR *d = opendir(dirs[dk]);
+                        if (!d) continue;
+                        if (!miss) {
+                            mkdir(sdir, 0777);
+                            if ((miss = (char *)calloc(1, kMissMax + 2))) {
+                                miss[0] = '\n';
+                                if (FILE *f = fopen(missPath, "rb")) { const size_t r = fread(miss + 1, 1, kMissMax, f); miss[1 + r] = 0; fclose(f); }
+                            }
+                        }
+                        while (struct dirent *e = readdir(d)) {
+                            if (Stop() || (!count && s_netFail)) break;
+                            if (!IsRom(e->d_name)) continue;
+                            char base[300], dst[420];
+                            if (!Base(e->d_name, base, sizeof base)) continue;
+                            if (snprintf(dst, sizeof dst, "%s/%s.btex", sdir, base) >= (int)sizeof dst) continue;
+                            if (Exists(dst) || InMiss(miss, base)) continue;
+                            n++;
+                            if (count) continue;
+                            Item(base);
+                            const char *dot = strrchr(e->d_name, '.');
+                            const char *table = (!strcmp(s.folder, "gb") && dot && !strcasecmp(dot, ".gbc")) ? "gbc" : s.table;
+                            char img[96];
+                            const Result_ r = FindSupport(table, base, img, sizeof img) ? FetchSupport(s, img, dst, asked) : kMissing;
+                            if (r == kGot) { St(s_got, Ld(s_got) + 1); St(s_gen, Ld(s_gen) + 1); }
+                            else if (r == kMissing) {
+                                if (FILE *f = fopen(missPath, "ab")) { fprintf(f, "%s\n", base); fclose(f); }
+                                if (miss && strlen(miss) + strlen(base) + 2 < (size_t)kMissMax) { strcat(miss, base); strcat(miss, "\n"); }
+                            } else if (r == kNet) { s_netFail = true; break; }
+                            else if (r == kStopped) break;
+                            St(s_done, Ld(s_done) + 1);
+                        }
+                        closedir(d);
+                    }
+                    free(miss);
+                }
+                // v2.4 - the native ports: their original game's disc, kept as <nro name>.btex (Halcyon's ports' key)
+                if (!Stop() && !(!count && s_netFail)) {
+                    char sdir[96], missPath[140];
+                    snprintf(sdir, sizeof sdir, "%s/ports", top);
+                    snprintf(missPath, sizeof missPath, "%s/introuvables.txt", sdir);
+                    char *miss = nullptr;
+                    for (const PortDef &pd : kPortDefs) {
+                        if (Stop() || (!count && s_netFail)) break;
+                        char dir[128]; snprintf(dir, sizeof dir, "sdmc:/switch/%s", pd.folder);
+                        DIR *d = opendir(dir);
+                        if (!d) continue;
+                        char nro[96] = "";
+                        while (struct dirent *e = readdir(d)) {
+                            const char *dot = strrchr(e->d_name, '.');
+                            if (e->d_name[0] != '.' && dot && !strcasecmp(dot, ".nro") && strlen(e->d_name) < 90) { snprintf(nro, sizeof nro, "%s", e->d_name); break; }
+                        }
+                        closedir(d);
+                        if (!nro[0]) continue;
+                        if (!miss) {
+                            mkdir(sdir, 0777);
+                            if ((miss = (char *)calloc(1, kMissMax + 2))) {
+                                miss[0] = '\n';
+                                if (FILE *f = fopen(missPath, "rb")) { const size_t r = fread(miss + 1, 1, kMissMax, f); miss[1 + r] = 0; fclose(f); }
+                            }
+                        }
+                        char base[96], dst[200];
+                        if (!Base(nro, base, sizeof base)) continue;
+                        snprintf(dst, sizeof dst, "%s/%s.btex", sdir, base);
+                        if (Exists(dst) || InMiss(miss, base)) continue;
+                        n++;
+                        if (count) continue;
+                        Item(pd.name);
+                        char img[96];
+                        const Result_ r = FindSupport(pd.table, pd.name, img, sizeof img) ? FetchSupport(kSupPort, img, dst, asked) : kMissing;
+                        if (r == kGot) { St(s_got, Ld(s_got) + 1); St(s_gen, Ld(s_gen) + 1); }
+                        else if (r == kMissing) {
+                            if (FILE *f = fopen(missPath, "ab")) { fprintf(f, "%s\n", base); fclose(f); }
+                            if (miss && strlen(miss) + strlen(base) + 2 < (size_t)kMissMax) { strcat(miss, base); strcat(miss, "\n"); }
+                        } else if (r == kNet) { s_netFail = true; break; }
+                        else if (r == kStopped) break;
+                        St(s_done, Ld(s_done) + 1);
+                    }
+                    free(miss);
+                }
+                // v1.8 - the Switch games: the photo of their real game card (by their name), its label cut
+                if (s_sw && s_swN > 0 && !Stop() && !(!count && s_netFail)) {
+                    char sdir[96], missPath[140];
+                    snprintf(sdir, sizeof sdir, "%s/switch", top);
+                    snprintf(missPath, sizeof missPath, "%s/introuvables.txt", sdir);
+                    mkdir(sdir, 0777);
+                    char *miss = (char *)calloc(1, kMissMax + 2);
+                    if (miss) { miss[0] = '\n'; if (FILE *f = fopen(missPath, "rb")) { const size_t r = fread(miss + 1, 1, kMissMax, f); miss[1 + r] = 0; fclose(f); } }
+                    for (int i = 0; i < s_swN; i++) {
+                        if (Stop() || (!count && s_netFail)) break;
+                        char key[20], dst[120];
+                        snprintf(key, sizeof key, "%016llX", (unsigned long long)s_sw[i].tid);
+                        snprintf(dst, sizeof dst, "%s/%s.btex", sdir, key);
+                        if (Exists(dst) || InMiss(miss, key)) continue;
+                        n++;
+                        if (count) continue;
+                        Item(s_sw[i].name);
+                        char img[96];
+                        const Result_ r = FindSupport("switch", s_sw[i].name, img, sizeof img) ? FetchSupport(kSupSwitch, img, dst, asked) : kMissing;
+                        if (r == kGot) { St(s_got, Ld(s_got) + 1); St(s_gen, Ld(s_gen) + 1); }
+                        else if (r == kMissing) {
+                            if (FILE *f = fopen(missPath, "ab")) { fprintf(f, "%s\n", key); fclose(f); }
+                            if (miss && strlen(miss) + strlen(key) + 2 < (size_t)kMissMax) { strcat(miss, key); strcat(miss, "\n"); }
+                        } else if (r == kNet) { s_netFail = true; break; }
+                        else if (r == kStopped) break;
+                        St(s_done, Ld(s_done) + 1);
+                    }
+                    free(miss);
+                }
             }
             return n;
         }
@@ -822,7 +1187,7 @@ namespace brume::covers {
                 for (int i = 0; i < tc && s_swN < kSwMax; i++) {
                     Sw &w = s_sw[s_swN];
                     w.tid = qext_title_id(i); w.name[0] = 0;
-                    if (!w.tid) continue;
+                    if (!w.tid || (w.tid >> 63)) continue;   // (v2.0: a loader plugin's virtual title has no cover to fetch)
                     qext_title_original_name(i, w.name, sizeof w.name);
                     w.name[sizeof w.name - 1] = 0;
                     if (w.name[0]) s_swN++;

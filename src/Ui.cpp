@@ -96,7 +96,7 @@ namespace brume {
                 if (from < m_blackAt) from = m_blackAt;          // v100: what an opaque black quad covers is not drawn
                 if (to <= from) continue;
                 const int k = m_runCls[r];
-                const Program *p = k == 1 ? m_glass : (k == 2 ? m_lite : (k == 3 ? m_surf : ui));
+                const Program *p = k == 1 ? m_glass : (k == 2 ? m_lite : (k == 3 ? m_surf : (k == 4 ? m_halcyon : ui)));
                 if (!p) continue;
                 if (gpu.CurrentProgram() != p) gpu.UseProgram(*p);
                 gpu.DrawUi(m_v + from, (uint32_t)(to - from));
@@ -110,9 +110,10 @@ namespace brume {
     // runs are short, the last ones are kept for ui_fsh and the glass, so that nothing is ever drawn by the wrong program
     bool Ui::Run(int need) {
         if (need == 1 && !m_glass) return false;            // (no glass program: nothing, never drawn by ui_fsh)
+        if (need == 4 && !m_halcyon) return false;            // (Halcyon's shapes: never by ui_fsh either)
         if ((need == 2 && !m_lite) || (need == 3 && !m_surf)) need = 0;
         const int cur = m_runs > 0 ? m_runCls[m_runs - 1] : -1;
-        if (cur == need || (need >= 2 && cur == 0 && m_runs >= kMaxRuns - 2)) return true;
+        if (cur == need || ((need == 2 || need == 3) && cur == 0 && m_runs >= kMaxRuns - 2)) return true;
         if (m_runs >= (need >= 2 ? kMaxRuns - 2 : kMaxRuns)) return false;
         m_runAt[m_runs] = m_n; m_runCls[m_runs] = (uint8_t)need; m_runs++;
         return true;
@@ -149,7 +150,7 @@ namespace brume {
         if (m_n + 6 > kMax) return;
         // v74: a glass icon (mode 29) has its own program; v99: the simple modes too (uilite_fsh)
         const int mi = (int)(mode + 0.5f);
-        if (!Run(mi == 29 ? 1 : (LiteMode(mode) ? 2 : (mi == 30 || mi == 25 ? 3 : 0)))) return;
+        if (!Run(mi == 29 ? 1 : (LiteMode(mode) ? 2 : (mi == 30 || mi == 25 ? 3 : (mi >= 40 && mi <= 59 ? 4 : 0))))) return;
         if (m_zoom != 1.0f || m_zc[0] != m_zo[0] || m_zc[1] != m_zo[1]) {   // (v78: around any point, landing anywhere)
             x0 = m_zo[0] + (x0 - m_zc[0]) * m_zoom; x1 = m_zo[0] + (x1 - m_zc[0]) * m_zoom;
             y0 = m_zo[1] + (y0 - m_zc[1]) * m_zoom; y1 = m_zo[1] + (y1 - m_zc[1]) * m_zoom;

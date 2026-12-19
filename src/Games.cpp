@@ -7,6 +7,7 @@
 // fork, projects/hbloader). The emulator then runs in APPLICATION mode (all the memory: PS2 / GameCube need it).
 // As soon as the menu is back, the redirect is removed, so the donor boots as itself again.
 #include "Games.hpp"
+#include "Root.hpp"
 #include "Covers.hpp"
 #include "Lang.hpp"
 #include "Wheel.hpp"
@@ -57,14 +58,14 @@ namespace brume {
         // Emulators and their launch method: docs/VERIFICATION-EMULATEURS.md (RetroArch: always the renamed
         // core with the game, never RetroArch relaunching itself - it crashes on exit on FW 22.5).
         // v93: built from THE table (Consoles.hpp): name, games' folder (Brume's key), extensions
-        struct Console { const char *name, *folder; const char *ext[8]; };
+        struct Console { const char *name, *folder; const char *ext[12]; };
         struct ConsoleList { Console c[consoles::kMax]; };
         constexpr ConsoleList MakeConsoles() {
             ConsoleList l{};
             for (int i = 0; i < consoles::kCount; i++) {
                 l.c[i].name = consoles::kDefs[i].name;
                 l.c[i].folder = consoles::Emulated(i) ? consoles::kDefs[i].key : nullptr;
-                for (int k = 0; k < 8; k++) l.c[i].ext[k] = consoles::kDefs[i].ext[k];
+                for (int k = 0; k < 12; k++) l.c[i].ext[k] = consoles::kDefs[i].ext[k];
             }
             return l;
         }
@@ -72,7 +73,7 @@ namespace brume {
         constexpr const Console *kConsoles = kConsoleList.c;
         // ---- v54: the emulators, configurable (sdmc:/brume/emulateurs.ini: « ps2=<nro>;<another nro> », one console a
         // line, the first one that exists wins), then our built-in list (the second ones are other known emulators) ----
-        constexpr const char *kEmuIni = "sdmc:/brume/emulateurs.ini";
+        #define kEmuIni RootFile("emulateurs.ini")              // (the menu's own folder: Root.hpp)
         const char *const kEmuDefaults[consoles::kMax][3] = {   // (v93: the new consoles: only what Brume finds)
             { nullptr, nullptr, nullptr },
             { "sdmc:/switch/NetherSX2.nro", "sdmc:/switch/nethersx2/NetherSX2.nro", nullptr },
@@ -139,18 +140,18 @@ namespace brume {
         }
 
         constexpr const char *kHbTarget   = "sdmc:/slaunch/hbtarget.txt";      // read by our hbloader fork
-        constexpr const char *kDonorArmed = "sdmc:/brume/donneur-arme.txt";    // a redirect to remove
+        #define kDonorArmed RootFile("donneur-arme.txt")    // a redirect to remove
         // v58 - a forwarder told what to start: Atmosphère's LayeredFS replaces the two files of its romfs that say which
         // .nro to load and with which argv (nextNroPath / nextArgv, the layout of sphaira's forwarders, owo.cpp, GPL-3)
-        constexpr const char *kFwArmed    = "sdmc:/brume/forwarder-arme.txt";  // the forwarder whose romfs is redirected
+        #define kFwArmed    RootFile("forwarder-arme.txt")  // the forwarder whose romfs is redirected
         constexpr const char *kLanceur    = "Brume Launcher";                  // our own forwarder (tools/launcher, made once with sphaira;
                                                                                // Yass: « Brume Launcher » whatever the language)
         constexpr const char *kLanceurOld = "Brume Lanceur";                   // (its first name, v58: a forwarder made then still works)
         void FwDir(u64 tid, char *out, int cap, const char *sub) { snprintf(out, cap, "sdmc:/atmosphere/contents/%016llX%s", (unsigned long long)tid, sub); }
         bool Gone(const char *p) { struct stat st; return remove(p) == 0 || stat(p, &st) != 0; }   // removed, or not there
-        constexpr const char *kDonorFile  = "sdmc:/brume/donneur.txt";         // the borrowed game (hex id)
+        #define kDonorFile  RootFile("donneur.txt")         // the borrowed game (hex id)
         // hbloader_app: our own copy first, sLaunch's otherwise.
-        constexpr const char *kHblDirs[2] = { "sdmc:/brume/bin/hbloader_app", "sdmc:/slaunch/bin/hbloader_app" };
+        // the homebrew loader: <menu folder>/bin/hbloader_app, else sLaunch's (an old card)
 
         // v89 - the game whose disc / cartridge is in its console: launched from here and still running (suspended with HOME).
         // It outlives the games screen and sleep; only the loader knows whether it still runs (asked once a frame, Update), and
@@ -168,7 +169,7 @@ namespace brume {
         // line, # = a comment) or has a game folder of its own (« game », « game-<region> », the mcdub3-nx way). Its name is
         // its NACP's; its data: « mcdub3-nx-eur.nro » -> « game-eur » (or « game »). When one version has its data, the
         // versions without are hidden; when none has, all are shown and A says where the files go.
-        constexpr const char *kPortsList = "sdmc:/brume/ports.txt";
+        #define kPortsList RootFile("ports.txt")
         bool EndsNro(const char *s) { const size_t n = strlen(s); return n > 4 && strcasecmp(s + n - 4, ".nro") == 0; }
         bool IsDir(const char *p) { struct stat st; return stat(p, &st) == 0 && S_ISDIR(st.st_mode); }
         bool DirHasFiles(const char *dir) {
@@ -358,22 +359,14 @@ namespace brume {
         // ---- v66: how many games each console has - the SAME rules as Games::Scan (what the boxes will show), but only
         // the folders are listed (no file is opened). Switch on the main thread (the loader's list), the others in a
         // small background thread at boot and when the menu comes back; a game starting stops it.
-        int CountEmulated(const Console &c) {
-            char dirs[4][96];                                       // v90: every folder people name that way (ps2, PS2, playstation2...; v93: + Tico's)
-            const int nd = emus::RomDirs(c.folder, dirs, 4);
+        int CountEmulated(const Console &c) {           // v2.0: emus::ForEachRom (sub-folders, no disc counted twice)
             int n = 0;
-            for (int k = 0; k < nd; k++) {
-                const char *dir = dirs[k];
-                DIR *d = opendir(dir);
-                if (!d) continue;
-                while (struct dirent *e = readdir(d)) {
-                    if (n >= Games::kMaxGames || qext_game_running()) break;   // v68
-                    if (e->d_name[0] == '.' || !HasExt(e->d_name, c) || strchr(e->d_name, '"')) continue;
-                    if (strlen(dir) + 1 + strlen(e->d_name) >= 300) continue;           // (Scan: must fit its path)
-                    n++;
-                }
-                closedir(d);
-            }
+            const int ci = (int)(&c - kConsoles);
+            emus::ForEachRom(ci, [](void *ctx, const char *path, const char *) {
+                int &k = *(int *)ctx;
+                if (strlen(path) < 300) k++;                                       // (Scan: must fit its path)
+                return k < Games::kMaxGames;
+            }, &n);
             return n;
         }
         int CountPorts() {
@@ -624,7 +617,7 @@ namespace brume {
         int n = 0;                                                  // Switch: the loader's list, as Scan reads it
         if (qext_title_count() <= 0) qext_refresh_titles();         // v68 (review): at boot it was never read yet (it said « aucun jeu »)
         const int t = qext_title_count();
-        for (int i = 0; i < t && n < kMaxGames; i++) { const u64 id = qext_title_id(i); if (id && !IsForwarder(id)) n++; }
+        for (int i = 0; i < t && n < kMaxGames; i++) { const u64 id = qext_title_id(i); if (id && !IsForwarder(id) && !qext_title_is_virtual(id)) n++; }
         Wheel::s_count[0] = n;
         // v80: back from a game the card is read later - a thread walking the SD card's folders during the way back's
         // staging took the file system from under it (one of its stutters)
@@ -701,7 +694,7 @@ namespace brume {
             for (int i = 0; i < n && m_scanN < kMaxGames; i++) {
                 Game &g = m_g[m_scanN];
                 g.tid = qext_title_id(i);
-                if (!g.tid || IsForwarder(g.tid)) continue;   // v51: a forwarder is an app / a port, not a Switch game
+                if (!g.tid || IsForwarder(g.tid) || qext_title_is_virtual(g.tid)) continue;   // v51: a forwarder is an app / a port, not a Switch game; v2.0 (GitHub #5): nor a loader plugin's virtual title (one per homebrew / emulator)
                 g.path[0] = 0; g.idx = i; g.noCover = false; g.sys[0] = 0; g.size = 0; g.part[0] = g.part[1] = g.part[2] = 0; g.where = 0; g.sized = false; g.noData = false;
                 if (qext_title_name(i, g.title, sizeof g.title) <= 0 || !g.title[0])
                     snprintf(g.title, sizeof g.title, "%016llX", (unsigned long long)g.tid);
@@ -765,25 +758,18 @@ namespace brume {
                 }
                 closedir(d);
             }
-        } else if (c.folder) {                                  // emulated: sdmc:/roms/<console>/
-            char dirs[4][96];                                   // v90: every folder people name that way (ps2, PS2, playstation2...; v93: + Tico's)
-            const int nd = emus::RomDirs(c.folder, dirs, 4);
-            for (int dk = 0; dk < nd; dk++) {
-                const char *dir = dirs[dk];
-                DIR *d = opendir(dir);
-                if (!d) continue;
-                while (struct dirent *e = readdir(d)) {
-                    if (m_scanN >= kMaxGames) break;
-                    if (e->d_name[0] == '.' || !HasExt(e->d_name, c)) continue;
-                    Game &g = m_g[m_scanN];
-                    const int len = snprintf(g.path, sizeof g.path, "%s/%s", dir, e->d_name);
-                    if (len <= 0 || len >= (int)sizeof g.path || strchr(e->d_name, '"')) continue;   // must fit, quotable
-                    CleanTitle(e->d_name, g.title, sizeof g.title);
-                    g.tid = 0; g.archived = false; g.idx = -1; g.noCover = false; g.sys[0] = 0; g.size = 0; g.part[0] = g.part[1] = g.part[2] = 0; g.where = 0; g.sized = false; g.noData = false;
-                    m_scanN++;
-                }
-                closedir(d);
-            }
+        } else if (c.folder) {                                  // emulated: sdmc:/roms/<console>/ (v2.0: emus::ForEachRom)
+            emus::ForEachRom(m_console, [](void *ctx, const char *path, const char *file) {
+                Games &me = *(Games *)ctx;
+                if (me.m_scanN >= kMaxGames) return false;
+                Game &g = me.m_g[me.m_scanN];
+                const int len = snprintf(g.path, sizeof g.path, "%s", path);
+                if (len <= 0 || len >= (int)sizeof g.path) return true;           // must fit (quotable: ForEachRom)
+                CleanTitle(file, g.title, sizeof g.title);
+                g.tid = 0; g.archived = false; g.idx = -1; g.noCover = false; g.sys[0] = 0; g.size = 0; g.part[0] = g.part[1] = g.part[2] = 0; g.where = 0; g.sized = false; g.noData = false;
+                me.m_scanN++;
+                return true;
+            }, this);
         }
         // installed first, then alphabetical (insertion sort, few items)
         auto before = [](const Game &x, const Game &y) {
@@ -822,6 +808,7 @@ namespace brume {
     void Games::Open(int console, float now) {
         m_console = consoles::Valid(console) ? console : 0;
         m_open = true; m_openAt = now; m_sel = 0; m_scroll = 0; m_scrollV = 0; m_scrollFrom = 0; m_scrollT0 = -100; m_status[0] = 0; m_launching = false; m_pending = false;
+        m_gridOn = Settings::s_gamesGrid; m_gridK = m_gridOn ? 1.0f : 0.0f; m_gridKV = 0; m_row = 0; m_rowV = 0;   // v2.0
         m_domino = 0; m_diveAt = -100;
         m_mode = kLaunch; m_fromResume = false; m_ejectT0 = m_quietAt = -100; m_closeStep = 0; m_launchAfter = false; m_heldIdx = -1;   // v89
         StopJob();                                        // v67: (a measuring of the other list stops first)
@@ -1035,6 +1022,7 @@ namespace brume {
         return !t || !s_heldTid || t == s_heldTid;
     }
     int Games::HeldConsole() { return s_heldLive ? s_heldCon : -1; }
+    const char *Games::HeldTitle() { return HeldAlive() && s_heldTitle[0] ? s_heldTitle : nullptr; }
     int Games::FindHeld() const {
         if (s_heldCon < 0 || s_heldCon != m_console) return -1;
         auto same = [](const Game &g) { return s_heldGame ? g.tid == s_heldGame : (s_heldPath[0] && !strcmp(g.path, s_heldPath)); };
@@ -1169,7 +1157,8 @@ namespace brume {
             }
         }
         const char *hbl = nullptr;
-        for (const char *d : kHblDirs) { char p[96]; snprintf(p, sizeof p, "%s/main", d); if (Exists(p)) { hbl = d; break; } }
+        const char *const hblDirs[2] = { RootFile("bin/hbloader_app"), "sdmc:/slaunch/bin/hbloader_app" };
+        for (const char *d : hblDirs) { char p[96]; snprintf(p, sizeof p, "%s/main", d); if (Exists(p)) { hbl = d; break; } }
         if (!hbl) { snprintf(status, cap, lang::T("Chargeur de homebrew introuvable (hbloader_app)")); return false; }
         CleanUp();
         const u64 donor = PickDonor();
@@ -1356,7 +1345,16 @@ namespace brume {
         Ask(kJobDelete, now);
     }
     void Games::PressY(float now) {
-        if (!m_manage || !m_n || Busy()) return;
+        if (!m_manage) {                                  // v2.0 (GitHub #1): Cover Flow <-> grid
+            if (!m_open || m_pending || m_launchT0 > 0 || m_returnT0 > 0 || m_ejectT0 > 0 || m_quietAt > 0 || m_closeStep || popup::Shown() > 0.5f) return;
+            m_gridOn = !m_gridOn; Settings::s_gamesGrid = m_gridOn; Settings::Save();
+            m_row = fmaxf(0.0f, (float)(m_sel / GridCols() - 1)); m_rowV = 0;
+            audio::PlaySweep(audio::Whoosh, m_gridOn ? -0.2f : 0.2f, m_gridOn ? 0.3f : -0.3f, 0.5f, 0.35f);
+            audio::Play(audio::Deplacement, 0, 1.0f); haptic::Plastic(0.7f);
+            m_moveAt = now;
+            return;
+        }
+        if (!m_n || Busy()) return;
         m_sortBy ^= 1;
         audio::Play(audio::Deplacement, 0, 1.0f); haptic::Plastic(0.6f);
         Sort(now);
@@ -1622,6 +1620,16 @@ namespace brume {
         }
         // v34 - the Cover Flow glides with the same motion as the carousel (ease out expo, .6 s)
         if (!m_drag) Glide(m_scroll, m_scrollV, (float)m_sel, dt, 6.0f);   // v35: the Cover Flow glides (keeps its speed)
+        {   // v2.0 (GitHub #1): the grid - the morph, and its rows following the chosen one (two rows above it at most)
+            const bool grid = m_gridOn && !m_manage;
+            Glide(m_gridK, m_gridKV, grid ? 1.0f : 0.0f, dt, 5.0f);
+            const int c = GridCols(), rows = (m_n + c - 1) / c, r = m_sel / c;
+            float tr = (float)m_row;
+            if (r < m_row + 0.5f) tr = (float)r;
+            if (r > m_row + 1.5f) tr = (float)(r - 1);
+            tr = fmaxf(0.0f, fminf(tr, (float)(rows > 3 ? rows - 3 : 0)));
+            Glide(m_row, m_rowV, floorf(tr + 0.5f), dt, 6.0f);
+        }
         if (m_launching && now - m_statusAt > 6.0f) { m_launching = false; }   // nothing happened: allow again
     }
 
@@ -1795,6 +1803,7 @@ namespace brume {
             if (m_n) Hint("A", held ? "Reprendre" : "Lancer");
             if (held) Hint("X", "Fermer");
             if (m_n) Hint("-", "G\xc3\xa9rer");
+            if (m_n) Hint("Y", m_gridOn ? "Cover Flow" : "Grille");   // v2.0 (GitHub #1)
             Hint("B", "Retour");
         }
     }
@@ -1828,6 +1837,7 @@ namespace brume {
             { 128, 26, 0.950f, 0x26262c, 4, 0, 0 },               // Game Boy: cardboard box
             { 186, 22, 0.700f, 0x101114, 0, 0, 0 },               // Master System: plastic case
             { 170, 22, 0.700f, 0x101114, 0, 0, 0 },               // Game Gear: plastic case
+            { 190, 14, 0.705f, 0xe8eaee, 0, 0, 0 },               // Wii (v2.0): its white DVD case
         };
         // v32 - what is inside: 0 a disc (the disc model), 1 a cartridge, 2 a UMD (the box model); size in mm (disc:
         // diameter), its plastic, the disc's data side (0 silver, 1 black PS1, 2 blue PS2)
@@ -1848,6 +1858,7 @@ namespace brume {
             { 1, { 57, 65, 8 }, 0x8f9196, 0 },           // Game Boy: a cartridge
             { 1, { 100, 70, 18 }, 0x1a1a1e, 0 },         // Master System: a cartridge
             { 1, { 68, 54, 10 }, 0x1a1a1e, 0 },          // Game Gear: a cartridge
+            { 0, { 120, 1.2f, 1.2f }, 0, 0 },            // Wii (v2.0): a DVD
         };
         // where it goes, in the console model's own space (longest side 2, tools/bake-assets.html; found from the models'
         // shapes - to adjust on the console): the slot, where it comes from (added), how far it goes in, its turn there
@@ -1875,6 +1886,7 @@ namespace brume {
             { {  0.00f, 0.05f, 0.30f }, { 0, 0, 0.75f },     { 0, 0, -0.45f },   0.0f,     0.0080f,  {}, false, false },   // Game Boy
             { {  0.00f, 0.05f, 0.30f }, { 0, 0, 0.75f },     { 0, 0, -0.45f },   0.0f,     0.0060f,  {}, false, false },   // Master System
             { {  0.00f, 0.05f, 0.30f }, { 0, 0, 0.75f },     { 0, 0, -0.45f },   0.0f,     0.0080f,  {}, false, false },   // Game Gear
+            { {  0.00f, 0.05f, 0.30f }, { 0, 0, 0.75f },     { 0, 0, -0.45f },   0.0f,     0.0060f,  {}, false, false },   // Wii (v2.0)
         };
         bool HeldSlot(int console, float *out) {       // v89: the slot's mouth (the wheel's soft light goes there)
             if (!consoles::Valid(console)) return false;
@@ -2056,6 +2068,18 @@ namespace brume {
         spin = media * 2.2f * 6.2831853f;
     }
 
+    int Games::GridCols() const {                         // v2.0: wide boxes (cardboard, landscape) take fewer columns
+        const float asp = kBox[m_console].aspect;
+        return asp > 1.15f ? 3 : (asp > 0.9f ? 4 : 5);
+    }
+    void Games::MoveV(int dir, float now) {               // v2.0: up / down - a row in the grid, one box in the Cover Flow
+        if (!m_gridOn || m_manage) { Move(dir, now); return; }
+        const int c = GridCols();
+        int to = m_sel + dir * c;
+        if (to >= m_n && m_sel / c < (m_n - 1) / c) to = m_n - 1;   // (the last row is shorter: its last box)
+        if (to < 0 || to >= m_n) { if (m_open && m_n) audio::Play(audio::ThockSnd, 0, 0.5f); return; }
+        Move(to - m_sel, now);
+    }
     void Games::DrawBoxes(Gpu &gpu, const Assets &a, const Target &haze, float now, const Wheel &wheel) {
         m_nhit = 0;
         if (!m_shelf.Ready() || !m_n || !Visible(now)) return;
@@ -2083,12 +2107,22 @@ namespace brume {
         const bool heldStage = staging && (m_mode == kKeep || m_mode == kResume || m_mode == kEject);
         const float openK = kBoxKind(m_console) == 4 ? 0.0f : 1.95f, q = openK > 0 ? Clamp01(lid / openK) : 0.0f;
         struct Box { int i; M4 frame; float w, h, d, sel, light, dist; const Target *tex; float aspect; bool staged; float lid; };
-        Box list[16];
+        Box list[20];
         int nb = 0;
-        for (int i = 0; i < m_n && nb < 16; i++) {
+        // v2.0 (GitHub #1) - the grid: a wall of small boxes beside the console, turned like it, rows from the top; the chosen
+        // one comes forward. gk: 0 Cover Flow .. 1 grid (each box glides from one place to the other)
+        const float gk = Smooth(Clamp01(m_gridK));
+        const int gc = GridCols();
+        const float gH = 0.63f, gCell = 0.74f, gW = gCell * fminf(1.45f, kBox[m_console].aspect) + 0.12f;
+        const float gU0 = -0.55f, gTop = kFloor + 2.0f * gCell + 0.02f;
+        float gBottom[3] = { 0, 0, 0 }; bool gBottomOk = false;
+        for (int i = 0; i < m_n && nb < 20; i++) {
             const float kk = i - m_scroll + m_g[i].shift;   // (v77: + where it was, gliding back: sorts and deletions move)
             const bool staged = staging && i == m_stage;
-            if ((kk < -3.2f || kk > 7.5f) && !staged) continue;   // (v89: the staged one may come from far: the held box, for its disc)
+            const float rr = (float)(i / gc) - m_row;       // v2.0: its row in the grid, from the top one shown
+            const bool inFlow = !(kk < -3.2f || kk > 7.5f), inGrid = rr > -0.95f && rr < 2.95f;
+            const float vis = (inFlow ? 1.0f : 0.0f) * (1 - gk) + (inGrid ? Clamp01(fminf(rr + 0.95f, 2.95f - rr) / 0.6f) : 0.0f) * gk;
+            if (vis < 0.02f && !staged) continue;         // (v89: the staged one may come from far: the held box, for its disc)
             // standing up (dominoes) / falling back (leaving, or another one is launched)
             const int j = i - (m_sel < i ? m_sel : i);
             float pitch = 0, slide = 0;
@@ -2112,13 +2146,28 @@ namespace brume {
             const float v = vSel * fmaxf(0.0f, 1 - ak) - vStep * ak;
             float x = baseX + ca * u + sa * v + slide, z = baseZ - sa * u + ca * v;
             float sc = kk < -1.7f ? Clamp01((kk + 2.5f) / 0.8f) : 1.0f;   // the oldest ones fade out before the console
+            float gy = 0, gsc = 1;                        // v2.0: its place in the grid (blended by gk)
+            if (gk > 0.001f) {
+                const float selK = Clamp01(1 - fabsf((float)i - m_scroll));   // (the chosen one: forward, a little bigger)
+                const float gu = gU0 + (i % gc) * gW, gv = 0.30f * selK + slide;
+                const float gx = baseX + ca * gu + sa * gv, gz = baseZ - sa * gu + ca * gv;
+                gy = gTop - rr * gCell - kFloor;
+                const float hh = L.h * kMM, ww = hh * L.aspect, fit = ww > 2.1f ? 2.1f / ww : 1.0f;
+                gsc = gH / (hh * fit) * (1.0f + 0.10f * selK);
+                x += (gx - x) * gk; z += (gz - z) * gk;
+                sc = sc * (1 - gk) + gk;
+                if (i == m_sel && !gBottomOk) { gBottom[0] = gx; gBottom[1] = kFloor - 0.04f; gBottom[2] = gz; gBottomOk = true; }
+            }
+            sc *= vis > 0.999f || staged ? 1.0f : vis;
+            if (staged) { gy *= 1 - fe; gsc += (1 - gsc) * fe; }   // (the staged box comes to the front at its real size)
+            sc *= 1 + (gsc - 1) * gk;
             if (staged) sc += (1 - sc) * fe;              // (v89: one from far is whole by the time it is in front)
             if (sc < 0.02f) continue;
             const float s = Clamp01(1 - ak);
             float lidB = staged ? lid : 0.0f;             // v89: how open it stands
             if (staged && heldStage) lidB = q * (HeldLid(kk) * (1 - fe) + openK * fe);
             else if (!staged && i == m_heldIdx) lidB = HeldLid(kk);
-            float y = kFloor + 0.03f * s + sinf(now * 1.3f) * 0.010f * s, yaw = kYaw;
+            float y = kFloor + 0.03f * s + sinf(now * 1.3f) * 0.010f * s + gy * gk, yaw = kYaw;
             // the size: the console's real height, the cover's own proportions (no distortion)
             float aspect = L.aspect;
             const Target *tex = m_shelf.Cover(i, &aspect);
@@ -2139,7 +2188,9 @@ namespace brume {
             }
             const M4 frame = Mul(Mul(Mul(Translate(x, y, z), RotY(yaw)), RotX(pitch)), Mul(Scale3(sc, sc, sc), Translate(0, h * 0.5f, 0)));
             const float flash = i == m_flashIdx && m_flashAt > 0 ? 1.0f + 1.4f * (1 - Clamp01((now - m_flashAt) / 0.7f)) : 1.0f;   // v67: archived
-            const float light = flash * (m_g[i].archived ? 0.45f : 1.0f) * (kk > 0 ? 1 - fminf(kk, 6.0f) * 0.07f : 1 + fmaxf(kk, -3.0f) * 0.07f);
+            const float lightF = kk > 0 ? 1 - fminf(kk, 6.0f) * 0.07f : 1 + fmaxf(kk, -3.0f) * 0.07f;
+            const float lightG = 0.78f + 0.30f * s;       // v2.0: the grid - the chosen one lit, the others a little darker
+            const float light = flash * (m_g[i].archived ? 0.45f : 1.0f) * (lightF + (lightG - lightF) * gk);
             const float cy = y + h * 0.5f * sc, dx = x - eye[0], dy = cy - eye[1], dz = z - eye[2];
             list[nb++] = { i, frame, w, h, d, staged ? 0.0f : s, light, dx * dx + dy * dy + dz * dz, tex, coverAspect, staged, lidB };
             (void)pitch;
@@ -2188,14 +2239,18 @@ namespace brume {
                 boxUniforms(b, 0, b.light);
                 draw(Mul(b.frame, Scale3(b.w, b.h, b.d)), b.tex, 0, 0, 0, 0, 0, 0, false);
             }
-            if (!b.staged && m_nhit < 16 && b.sel >= 0) {    // where it is on screen (the finger, the title)
+            if (!b.staged && m_nhit < 20 && b.sel >= 0) {    // where it is on screen (the finger, the title)
                 float o[3], t[3], sx0, sy0, sx1, sy1;
                 const float bot[3] = { 0, -b.h * 0.5f, 0 }, top[3] = { 0, b.h * 0.5f, 0 };
                 Xform(b.frame, bot, o); Xform(b.frame, top, t);
                 if (Project(vp, o, sx0, sy0) && Project(vp, t, sx1, sy1) && fabsf(sy0 - sy1) > 20) {
                     const float half = fabsf(sy0 - sy1) * (b.w / b.h) * cosf(kYaw) * 0.5f;
                     m_hit[m_nhit++] = { b.i, sx0 - half, sy1, sx0 + half, sy0 };
-                    if (b.i == m_sel && !staging) { m_selSx = sx0; m_selSy = sy0; }
+                    if (b.i == m_sel && !staging) {
+                        m_selSx = sx0; m_selSy = sy0;
+                        float gsx, gsy;                   // v2.0: in the grid, its title goes under the whole wall
+                        if (gBottomOk && gk > 0.001f && Project(vp, gBottom, gsx, gsy)) { m_selSx += (gsx - m_selSx) * gk; m_selSy += (gsy - m_selSy) * gk; }
+                    }
                 }
             }
         }
@@ -2265,9 +2320,9 @@ namespace brume {
             draw(mm, b.tex, 0, 0, 0, 0, 0, 0, disc);
             gpu.SetMeshState(true, false, false);
         }
-        // 3. the reflections on the shelf (see-through, the mirrored copy turns the other way)
+        // 3. the reflections on the shelf (see-through, the mirrored copy turns the other way; v2.0: none for the grid's wall)
         gpu.SetMeshState(true, true, true);
-        for (int k = nb - 1; k >= 0; k--) {
+        for (int k = gk > 0.5f ? -1 : nb - 1; k >= 0; k--) {
             const Box &b = list[k];
             if (b.staged && front > 0.02f) continue;
             const M4 model = Mul(Mul(Translate(0, 2 * kFloor, 0), Scale3(1, -1, 1)), Mul(b.frame, Scale3(b.w, b.h, b.d)));

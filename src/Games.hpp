@@ -42,6 +42,11 @@ namespace brume {
         void PressX(float now);
         void PressY(float now);
         void PressMinus(float now) { Manage(!m_manage, now); }
+        // v2.0 (GitHub #1: « a grid like the Wii U ») - Y (outside « Gérer »): the Cover Flow becomes a wall of small boxes (and
+        // back), the same boxes gliding to their places; up / down: a row. Remembered (Settings::s_gamesGrid, reglages.ini grille=)
+        void MoveV(int dir, float now);
+        bool Grid() const { return m_gridOn; }
+        int  GridCols() const;
         bool PressB(float now);                      // true = handled here (manage: leaves it / cancels)
         void Update(float now, float dt);
         void Draw(Ui &ui, float now);
@@ -56,6 +61,7 @@ namespace brume {
         bool Diving() const { return m_pending; }
         // v89 - the console holding a game that still runs (suspended with HOME), -1: none (the wheel shows it softly)
         static int HeldConsole();
+        static const char *HeldTitle();   // v2.0: the held game's name (null: none, or not launched by Brume)
         // v30: the finger - a drag moves along the cards (one card = 205 px), a tap on the chosen one launches it
         // v36: the finger holds the Cover Flow (to the millimetre), and when it lets go with speed, it is thrown: it
         // settles on the next box (a few, thrown hard)
@@ -165,7 +171,7 @@ namespace brume {
         Shelf m_shelf;                                       // v31: the boxes' model and covers
         float m_selSx = 560, m_selSy = 470;                  // where the chosen box stands on screen (its title goes under)
         struct Hit { int i; float x0, y0, x1, y1; };
-        Hit   m_hit[16];
+        Hit   m_hit[20];
         int   m_nhit = 0;
         // v32 - the staging: A = the box comes to the front and opens, the disc / cartridge rises, flies into the console's
         // slot (then the dive and the game); back from the game = the same, backwards
@@ -178,6 +184,9 @@ namespace brume {
         float LaunchIn() const;                             // when the media is in the console (s from launch)
         void  Stage(float now, float &front, float &lid, float &media, float &spin) const;
         float m_scrollV = 0, m_scrollFrom = 0, m_scrollT0 = -100;   // v34: the Cover Flow glides (ease out expo)
+        bool  m_gridOn = false;                              // v2.0: the grid (GitHub #1)
+        float m_gridK = 0, m_gridKV = 0;                     // 0 Cover Flow .. 1 grid (a spring)
+        float m_row = 0, m_rowV = 0;                         // the grid's first row shown (a spring)
     public:
         Shelf &Covers() { return m_shelf; }                 // v34: the album's thumbnails use the same places
     private:

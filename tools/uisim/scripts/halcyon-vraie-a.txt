@@ -1,0 +1,12 @@
+# real library: the Switch
+0.1 demo vrais
+0.6 press A
+1.1 press A
+1.4 press A
+2.2 press A
+4.4 shot hva-roue
+4.6 press A
+6.6 shot hva-switch
+6.8 press Right
+6.95 press Right
+8.0 shot hva-switch-2

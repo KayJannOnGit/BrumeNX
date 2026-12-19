@@ -1,0 +1,13 @@
+# Halcyon v2.1 - the grid sorted: Y = from A to Z (every console mixed, the letter lit on the left), Y again = by console
+0.1 demo vrais
+0.6 press A
+1.1 press A
+1.4 press A
+2.2 press A
+3.6 press Minus
+5.0 shot ht-console
+5.2 press Y
+6.6 shot ht-az
+6.8 press Down
+7.0 press Right
+7.6 shot ht-az-2

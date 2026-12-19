@@ -55,6 +55,7 @@ namespace brume::charge {
         }
     }
 
+    void Refresh() { s_readAt = s_pctAt = -100; }   // v2.0: read again at once (back from a game, from sleep)
     void Update(float now, bool psmOk, bool locked) {
         s_locked = locked;
         if (now - s_readAt < 0.5f && now >= s_readAt) return;
@@ -65,7 +66,7 @@ namespace brume::charge {
         if (g_simBat >= 0) { known = true; pct = g_simBat; ch = g_simCharge > 0; s_type = g_simCharge > 0 ? (g_simCharge > 3 ? 1 : g_simCharge) : 0; }
         else
 #endif
-        if (psmOk && !qext_game_running()) {
+        if (psmOk) {   // v2.0 (GitHub #5): also with a game in pause (the menu runs only when it is on screen: no cost in game)
             // v96: the charger twice a second (one small call), the level every 3 s - or at once when the charger changes
             PsmChargerType t = PsmChargerType_Unconnected;
             if (R_SUCCEEDED(psmGetChargerType(&t))) {

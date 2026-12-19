@@ -25,6 +25,13 @@ namespace brume::emus {
     // sdmc:/tico/roms/ that people name that way. Any thread (it only lists those two folders). Returns how many (paths in out).
     int  RomDirs(const char *key, char (*out)[96], int max);
 
+    // v2.0 (GitHub #4) - a console's games, the same everywhere (Brume's count and boxes, Halcyon's): the files of its folders
+    // with one of its extensions, AND one level of sub-folders (one game per folder: Tico's, Redump's « Game/Game.cue »), without
+    // the duplicates of a disc (a .bin / .img beside its .cue / .ccd / .toc; the discs an .m3u lists, the .m3u stands for them).
+    // `each(ctx, path, file)` returns false to stop. Any thread; bounded; stops when a game starts. Returns how many it gave.
+    using RomFn = bool (*)(void *ctx, const char *path, const char *file);
+    int  ForEachRom(int console, RomFn each, void *ctx);
+
     // ---- worker side (Games' count thread, or inline when no thread could start) ----
     void Scan();                                   // fills the result (no allocation kept; stops when a game starts)
 

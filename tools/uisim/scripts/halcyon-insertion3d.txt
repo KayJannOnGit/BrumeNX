@@ -1,0 +1,14 @@
+# Halcyon - the launch with a 3D medium: the N64 cartridge lifts, flies into its console's slot
+0.1 demo vrais
+0.6 press A
+1.1 press A
+1.4 press A
+2.2 press A
+4.4 press Right
+4.6 press Right
+4.8 press Right
+6.2 press A
+8.2 press A
+8.5 shot hi-1
+8.9 shot hi-2
+9.3 shot hi-3

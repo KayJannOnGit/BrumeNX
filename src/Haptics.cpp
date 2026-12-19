@@ -6,6 +6,9 @@
 #include <switch.h>
 #include <cmath>
 
+#ifdef BRUME_UISIM
+extern "C" void sim_haptic(float strength);   // tools/uisim/main.cpp (live)
+#endif
 namespace brume::haptic {
 
     namespace {
@@ -17,6 +20,9 @@ namespace brume::haptic {
         Pulse g_p[4];
 
         void Add(const Pulse &p) {
+#ifdef BRUME_UISIM
+            sim_haptic(fmaxf(p.hi, p.lo) / kMax);            // (the live preview shows it on the Joy-Con)
+#endif
             if (!g_ok || !g_on) return;
             int k = 0;
             for (int i = 1; i < 4; i++) if (g_p[i].t >= g_p[i].dur || (g_p[k].t < g_p[k].dur && g_p[i].t > g_p[k].t)) k = i;

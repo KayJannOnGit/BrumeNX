@@ -1,0 +1,9 @@
+# Halcyon v1.4 - the keycaps on the screen follow the real buttons (held A: the A sinks), the lock's lights, the chosen disc
+0.1 demo jeux 24
+0.6 press A
+1.1 press A
+1.4 press A
+2.2 press A
+4.0 hold A 0.5
+4.2 shot ht-a-enfonce
+4.8 shot ht-a-relache

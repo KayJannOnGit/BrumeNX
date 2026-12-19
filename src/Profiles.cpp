@@ -1,5 +1,6 @@
 // Brume - v46: the profiles. See Profiles.hpp.
 #include "Profiles.hpp"
+#include "Root.hpp"
 #include "Lang.hpp"
 #include "Shelf.hpp"
 #include "Ease.hpp"
@@ -26,7 +27,7 @@ namespace brume {
     int Profiles::s_n = 0, Profiles::s_active = -1;
 
     namespace {
-        constexpr const char *kFile = "sdmc:/brume/profil.txt";
+        const char *ProfileFile() { return RootFile("profil.txt"); }   // (Root.hpp: sdmc:/brume, or Halcyon's sdmc:/halcyon) lang:file
         constexpr int kW = Profiles::kSlot * Profiles::kMax, kH = Profiles::kSlot;   // the strip: 1024 x 128
         constexpr uint32_t kBcBytes = (kW / 4) * (kH / 4) * 8, kJpgMax = 0x20000;
         uint8_t *s_bc = nullptr;                     // its BC1 (64 KB): allocated by Load, freed once uploaded (no memory kept)
@@ -109,7 +110,7 @@ namespace brume {
             }
             free(jpg); free(rgba); free(one);
             if (!strip) { free(g.bc); g.bc = nullptr; }
-            if (FILE *f = fopen(kFile, "r")) {           // the active one written in our file
+            if (FILE *f = fopen(ProfileFile(), "r")) {           // the active one written in our file
                 unsigned long long a = 0, b = 0;
                 if (fscanf(f, "%16llx%16llx", &a, &b) == 2) { g.want.uid[0] = a; g.want.uid[1] = b; }
                 fclose(f);
@@ -162,7 +163,7 @@ namespace brume {
 
     void Profiles::SaveActive() {
         if (s_active < 0 || s_active >= s_n) return;
-        if (FILE *f = fopen(kFile, "w")) {
+        if (FILE *f = fopen(ProfileFile(), "w")) {
             fprintf(f, "%016llX%016llX\n", (unsigned long long)s_user[s_active].uid.uid[0], (unsigned long long)s_user[s_active].uid.uid[1]);
             fclose(f);
         }

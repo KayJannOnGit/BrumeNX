@@ -79,6 +79,7 @@ namespace brume {
         m_presses = 0; m_sleepFrom = 0; m_lastInput = now; m_lightBase = 0; m_flash = 0;
         m_flashFade = 0.6f; m_echoAt[0] = m_echoAt[1] = -1;
         m_nb = 0; m_relockSleepAt = -1; m_hintOp = 0;
+        m_resume = false; m_resumeAt = -100; m_resumeTitle[0] = 0;   // (v2.0: SetResume after, if a game waits)
         m_codeN = 0; m_checkAt = m_badAt = m_okAt = -1; m_chooseAt = -100;
         for (int i = 0; i < 3; i++) { m_segOn[i] = 0; m_shP[i] = m_shV[i] = 0; }
         m_step = m_from = kPrompt; m_stepAt = now;
@@ -297,7 +298,32 @@ namespace brume {
         m_presses = 3; m_unlocked = true; m_gone = true; m_goneAt = now - 1.0f;   // (the clock is already gone)
         m_step = kPresses;
         audio::SetMusic(3);
-        Add(MakeBlast(now, 1.0f, 1.0f));                                // the light comes up, softly
+        if (!m_resume) Add(MakeBlast(now, 1.0f, 1.0f));                 // the light comes up, softly (v2.0: back into a game: it stays dark)
+    }
+
+    void Lock::SetResume(bool on, const char *title) {
+        if (m_unlocked) return;
+        m_resume = on;
+        snprintf(m_resumeTitle, sizeof m_resumeTitle, "%s", on && title ? title : "");
+    }
+
+    // v2.0 - the last press, a game waiting: the opposite of the big bang. The light is breathed in towards the button, the
+    // six lights come back to it in a spiral, the game's name shows in the glass; then Entry lets the black come up and the
+    // game comes back (Entry: kBackHold, kBackFade). Quieter than the bang: a breath, bells going down, a soft low note.
+    void Lock::ResumeFinale(float now) {
+        Blast b = MakeBlast(now, 0.0f, 1.0f);
+        b.type = -1; b.R0 = kFullR; b.dur = 0.85f;
+        if (m_step == kPin) b.oy = kDotsY;
+        Add(b);
+        m_flash = 0.32f; m_flashFade = 0.5f;
+        haptic::Tap(0.7f); haptic::Swell(0.45f, 0.9f);
+        audio::SetMusic(0);
+        audio::PlaySweep(audio::Whoosh, 0.35f, -0.1f, 0.8f, 0.4f);     // the breath in
+        for (int k = 0; k < 4; k++) audio::Bell(audio::HarmonyNote(3 - k, 74, 90), 0.022f - 0.003f * k, true, 0.08f + 0.11f * k);   // down to the button
+        audio::Play(audio::Low06, 0, 0.32f, 1.0f, 0.72f);                // the lights meet
+        m_resumeAt = now;
+        m_gone = true; m_goneAt = now + 0.06f;
+        m_unlocked = true;
     }
 
     void Lock::PressA(float now) {
@@ -324,6 +350,7 @@ namespace brume {
     }
 
     void Lock::Finale(float now) {
+        if (m_resume) { ResumeFinale(now); return; }                   // v2.0: a game waits: back into it, no bang
         Blast b = MakeBlast(now, 1.0f, 3.8f);                           // v28: stronger (Yass: the big bang lacked scale)
         b.dur = 2.4f;
         if (m_step == kPin) b.oy = kDotsY;                              // (v87: from the code's dots)
@@ -507,6 +534,48 @@ namespace brume {
     }
 
     // the status at the top: the messages that wait (left), the battery (right) - faint in the dark, clearer with the light
+    // v2.0 - back into a game: the six lights come from the edges to the button in a spiral (the burst played backwards), a
+    // glow where they meet, and the game's name above it, « REPRISE » small over it (Entry brings the black after kBackHold)
+    void Lock::DrawResume(Ui &ui, float now) {
+        const float t = now - m_resumeAt;
+        if (t < 0 || t > 1.6f) return;
+        const float oy = m_step == kPin ? kDotsY : kOy;
+        const float fa = Clamp01(t / 0.12f) * (1 - Clamp01((t - 0.7f) / 0.25f));
+        auto P = [&](int k, float tt, float &x, float &y) {
+            const float e = EaseGlide(Clamp01(tt / 0.78f)), ang = k * 1.0471976f - (1 - e) * 2.2f, rr = 640 * (1 - e) + 6;
+            x = kOx + cosf(ang) * rr * 1.2f; y = oy + sinf(ang) * rr * 0.72f;
+        };
+        if (fa > 0.003f)
+            for (int k = 0; k < 6; k++) {
+                float hx, hy; P(k, t, hx, hy);
+                float lx = hx, ly = hy;
+                for (int i = 1; i <= 6; i++) {
+                    float x, y; P(k, fmaxf(0.0f, t - i * 0.04f), x, y);
+                    ui.Streak(lx, ly, x, y, 2.4f, Rgba{ 0.8f * powf(1 - i / 7.0f, 3), 0.9f * powf(1 - i / 7.0f, 2), 1.0f * (1 - i / 7.0f), 1.4f * fa });
+                    lx = x; ly = y;
+                }
+                ui.Light(hx - 24, hy - 24, hx + 24, hy + 24, ps2::A(ps2::kHalo, 0.55f * fa), true);
+                ui.Shape(hx - 3, hy - 3, hx + 3, hy + 3, 0, 0, 6, 6, ps2::A(ps2::kChosen, fa), 24, 6, 6, 3);
+            }
+        const float meet = Clamp01((t - 0.62f) / 0.16f) * (1 - Clamp01((t - 0.85f) / 0.6f));   // where they meet: one glow
+        if (meet > 0.003f) {
+            const float r = 40 + 70 * Clamp01((t - 0.62f) / 0.5f);
+            ui.Light(kOx - r * 1.6f, oy - r, kOx + r * 1.6f, oy + r, ps2::A(ps2::kHalo, 0.7f * meet), true);
+            ui.Light(kOx - 14, oy - 14, kOx + 14, oy + 14, ps2::A(ps2::kChosen, 0.8f * meet), true);
+        }
+        const float na = EaseGlide(Clamp01((t - 0.18f) / 0.45f));        // the name rises out of the fog
+        if (na > 0.003f) {
+            const char *word = "REPRISE";
+            ui.TextCentered(fonts::kDate, word, 640, 300 + 8 * (1 - na), 7, Hex(0x8f9ac2, 0.85f * na));
+            if (m_resumeTitle[0]) {
+                const bool big = ui.Width(fonts::kPageTitle, m_resumeTitle, 1.0f) <= 1040;
+                const float y = 334 + 10 * (1 - na);
+                ui.Light(640 - 420, y - 16, 640 + 420, y + 64, ps2::A(ps2::kHalo, 0.18f * na), true);
+                ui.TextCentered(big ? fonts::kPageTitle : fonts::kSetSel, m_resumeTitle, 640, y, 1.0f, ps2::A(ps2::kChosen, na));
+            }
+        }
+    }
+
     void Lock::DrawStatus(Ui &ui, float now, float a) {
         if (a <= 0.003f) return;
         const int n = notify::Waiting();
@@ -633,7 +702,7 @@ namespace brume {
 
     void Lock::Draw(Ui &ui, float now, int hour, int minute, int wday, int day, int month) {
         // v87 - the unlock's burst: the six lights fly out of the big bang in a spiral, with their trails (the emblem's goodbye)
-        if (m_unlocked && m_goneAt > 0) {
+        if (m_unlocked && m_goneAt > 0 && m_resumeAt < 0) {
             const float t = now - (m_goneAt - 0.06f);
             if (t >= 0 && t < 1.5f) {
                 const float oy = m_step == kPin ? kDotsY : kOy, fa = powf(1 - t / 1.5f, 1.4f) * Clamp01(t / 0.08f);
@@ -654,11 +723,13 @@ namespace brume {
                 }
             }
         }
+        if (m_resumeAt > 0) DrawResume(ui, now);                       // v2.0: back into a game
         // .lk.gone: opacity .45 s ease, scale 1.04 .6 s cubic-bezier(.5,0,.2,1)
         float lkOp = 1, lkScale = 1;
         if (m_gone) {
             const float g = now - m_goneAt;
-            if (g > 0) { lkOp = 1 - Ease(g / 0.45f); lkScale = 1 + 0.04f * CubicBezier(0.5f, 0, 0.2f, 1, Clamp01(g / 0.6f)); }
+            const float zoom = m_resumeAt > 0 ? -0.035f : 0.04f;         // (v2.0: back into a game, it draws back instead)
+            if (g > 0) { lkOp = 1 - Ease(g / 0.45f); lkScale = 1 + zoom * CubicBezier(0.5f, 0, 0.2f, 1, Clamp01(g / 0.6f)); }
             if (lkOp <= 0.001f) return;
         }
         DrawBoot(ui, now);

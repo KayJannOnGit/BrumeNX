@@ -283,6 +283,18 @@ namespace brume {
     }
 
     void Pads::MemApply() {
+        // v2.0 (GitHub #6): a look chosen in Réglages > Manettes > Ta Switch wins over the real Joy-Con (Settings' oSwitchLook order)
+        static const u32 kSwitchLooks[][2] = { { 0, 0 }, { 0xFF3C28, 0x0AB9E6 }, { 0x828282, 0x828282 }, { 0xE6E6E6, 0xE6E6E6 },
+                                               { 0xB400E6, 0xFAA005 }, { 0x1EDC00, 0xFF3278 },
+                                               { 0x3EC8C0, 0x3EC8C0 }, { 0xF5D21E, 0xF5D21E }, { 0xF58C82, 0xF58C82 }, { 0x8C8C91, 0x8C8C91 }, { 0x2D5FC8, 0x2D5FC8 } };
+        const int lk = Settings::s_switchLook;
+        if (lk > 0 && lk < (int)(sizeof kSwitchLooks / sizeof kSwitchLooks[0])) {
+            auto Rgb8 = [](u32 c) { return ((c >> 16) & 0xFF) | (c & 0xFF00) | ((c & 0xFF) << 16); };   // (RRGGBB -> Lin's RGBA8: red low)
+            Lin(Rgb8(kSwitchLooks[lk][0]), Settings::s_joyL);
+            Lin(Rgb8(kSwitchLooks[lk][1]), Settings::s_joyR);
+            Settings::s_joyKnown = true;
+            return;
+        }
         Lin(m_memOk[0] ? m_mem[0][0] : kNeutral, Settings::s_joyL);
         Lin(m_memOk[1] ? m_mem[1][0] : kNeutral, Settings::s_joyR);
         Settings::s_joyKnown = m_memOk[0] || m_memOk[1];   // (nothing ever seen: the model's own colours)
@@ -516,6 +528,7 @@ namespace brume {
         m_now = now;
         if (!m_memLoaded) MemLoad();                     // v94: the Joy-Con's colours, from the very first frame (the lock screen)
         if (m_memSaveAt >= 0 && now >= m_memSaveAt) MemSave();
+        if (Settings::s_switchDirty) { Settings::s_switchDirty = false; MemApply(); }   // v2.0: Ta Switch
         s_none = m_n == 0;
         if (!w.Active()) {                               // locked: no hello, and the room's colour goes back to normal
             if (m_t.open) TestStop();                    // v84: (never over the lock screen)
@@ -895,7 +908,7 @@ namespace brume {
         const M4 base = baseAt(1.0f);
         float wake[2];
         auto joyM = [&](int s) {                          // a Joy-Con on one smooth curve: up along its rail, curving out to the side
-            const float e = fminf(1.0f, fmaxf(0.0f, m_det[s])), sg = s ? 1.0f : -1.0f;
+            const float e = Settings::SwitchLite() ? 0.0f : fminf(1.0f, fmaxf(0.0f, m_det[s])), sg = s ? 1.0f : -1.0f;   // (v2.0: a Lite's never come off)
             const float t = e * e * (3 - 2 * e);              // (smooth at both ends)
             // a quadratic Bezier: on the rail (0, 0) -> up (0, 1.0) -> beside the console (0.62, 0.40)
             const float x = 2 * t * (1 - t) * 0.0f + t * t * 0.62f, y = 2 * t * (1 - t) * 1.0f + t * t * 0.40f;

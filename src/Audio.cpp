@@ -4,6 +4,7 @@
 // at boot (~18 MB: lock screen 32 kHz stereo, soundscape loops 12 kHz stereo, wheel kit 16 kHz mono).
 // Parsing is defensive: a missing or damaged file only silences that sound.
 #include "Audio.hpp"
+#include "Root.hpp"
 #include <switch.h>
 #include <cmath>
 #include <cstdio>
@@ -13,6 +14,9 @@
 
 extern "C" int qext_game_running(void);
 
+#ifdef BRUME_UISIM
+extern "C" void sim_sound(const char *name, float pan, float vol, float pitch, float delay);   // tools/uisim/main.cpp (live)
+#endif
 namespace brume::audio {
 
     namespace {
@@ -34,6 +38,7 @@ namespace brume::audio {
             "crystal", "page_r", "page_l", "unlock12",
             "pop_open", "pop_close", "pop_move", "pop_ok", "pop_armed", "pop_thud", "pop_error",   // v78 (optional)
             "entree_plongee", "entree_salon", "entree_monte", "entree_descend", "sortie", "sortie_ton",   // v80 (optional)
+            "insert_cart", "insert_disc", "insert_card", "insert_umd", "eject_cart", "eject_disc",         // v2.6-2.7 Halcyon (optional)
             "pad_lock1", "pad_lock2", "pad_c0", "pad_c1", "pad_c2", "pad_c3", "pad_c4", "pad_c5", "pad_c6", "pad_c7" };
         // Remark from Yass (2026-11-15): the sigh (light going back into the button) was too quiet -> +8 dB
         bool g_custom[kClips] = {};                       // loaded from sdmc:/brume/perso/
@@ -260,12 +265,20 @@ namespace brume::audio {
 
     const char *Error() { return g_err; }
 
+    // Halcyon: a small bank (the sounds it plays, no nappe) instead of Brume's ~18 MB
+    bool g_onlyOn = false, g_only[kClips] = {};
+    void Only(const Sound *list, int n) {
+        g_onlyOn = true;
+        for (int i = 0; i < kClips; i++) g_only[i] = false;
+        for (int k = 0; k < n; k++) if (list[k] >= 0 && list[k] < kSoundCount) g_only[list[k]] = true;
+    }
+
     bool Init() {
-        static const char *kDir = "sdmc:/brume/sons/";
+        char kDir[48]; snprintf(kDir, sizeof kDir, "%s/sons/", Root());   // (sdmc:/brume/sons/, or Halcyon's own)
         char path[96];
         // Yass's own sounds win: sdmc:/brume/perso/<name>.wav (WAV 16-bit, mono or stereo, any rate) replaces ours
         auto pathOf = [&](int i) {
-            snprintf(path, sizeof path, "sdmc:/brume/perso/%s.wav", kNames[i]);
+            snprintf(path, sizeof path, "%s/perso/%s.wav", Root(), kNames[i]);
             FILE *c = fopen(path, "rb");
             if (c) { fclose(c); g_custom[i] = true; return; }
             const char *nm = kNames[i];
@@ -278,6 +291,7 @@ namespace brume::audio {
         size_t total = 0;
         u32 dOff[kClips] = {};
         for (int i = 0; i < kClips; i++) {          // 1. sizes, so the whole pool is allocated once
+            if (g_onlyOn && !g_only[i]) continue;    // (Halcyon: not in its bank)
             pathOf(i);
             FILE *fp = fopen(path, "rb");
             if (!fp) { if (i < PopOpen || i >= kSoundCount) Fail("son manquant :", kNames[i]); continue; }   // (v78: the popups' are optional; v80: the launch's too)
@@ -343,6 +357,9 @@ namespace brume::audio {
 
     void Play(Sound s, float pan, float vol, float pitch, float delay) {
         if (g_hushed) return;                            // v80: a game is starting
+#ifdef BRUME_UISIM
+        if (s >= 0 && s < kSoundCount) sim_sound(kNames[s], pan, vol, pitch, delay);   // (the live preview plays it in the browser)
+#endif
         if (delay > 0.0f) {
             if (g_npend < (int)(sizeof g_pend / sizeof g_pend[0])) g_pend[g_npend++] = { (int)s, delay, pan, vol, pitch };
             return;
@@ -353,6 +370,9 @@ namespace brume::audio {
     bool Has(Sound s) { return g_on && s >= 0 && s < kSoundCount && g_clip[s].frames; }
 
     void PlaySweep(Sound s, float panFrom, float panTo, float dur, float vol) {
+#ifdef BRUME_UISIM
+        if (s >= 0 && s < kSoundCount) sim_sound(kNames[s], panFrom, vol, 1.0f, 0.0f);
+#endif
         const int v = PlayNow(s, panFrom, vol, 1.0f);
         if (v < 0) return;
         g_v[v].sweep = true; g_v[v].from = panFrom; g_v[v].to = panTo; g_v[v].dur = dur; g_v[v].t = 0;
@@ -469,7 +489,7 @@ namespace brume::audio {
         g_unlockStyle = style;                           // before Init: Init loads this one
         if (!g_on || !g_pool || g_custom[Unlock12] || !g_unlockCap) return;
         char path[96];
-        snprintf(path, sizeof path, "sdmc:/brume/sons/%s.wav", kUnlockFile[style]);
+        snprintf(path, sizeof path, "%s/sons/%s.wav", Root(), kUnlockFile[style]);
         u32 off = 0, bytes = 0, rate = 0, ch = 0;
         if (!WavInfo(path, off, bytes, rate, ch) || bytes > g_unlockCap || !ch) return;
         Drv g;                                           // v100

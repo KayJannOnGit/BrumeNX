@@ -89,6 +89,14 @@ namespace {
     Ui      g_ui;
     Lock    g_lock;
     bool    g_ready = false;
+    bool    g_backToGame = false;       // v2.0 (GitHub #5, #6): asleep in a game - once unlocked, straight back into it (as the Switch)
+    // v2.0 (test of 2026-12-19, Yass: « l'animation se cut brusquement ») - unlocked after a sleep in a game: the big bang
+    // plays, the black rises, then the game comes back (as a game resumed from its box: Games::Launch). -1: not going back.
+    float   g_backAt = -1;
+    constexpr float kBackHold = 0.9f, kBackFade = 0.35f;
+    // (after it the consoles wait for the menu to open again - onOpen - and arrive then: before, their fall played under the
+    // game and all its sounds came at once with HOME)
+    bool    g_wheelWait = false;
     u64     g_t0 = 0;                   // boot tick
     u32     g_seed = 0;                 // cube layout, new every boot
     PadState g_pad;
@@ -220,6 +228,7 @@ namespace {
     // The detailed log (every 10 s in perf.log): heap, process memory, GPU image pool, clocks, temperature, battery.
     bool g_psmOk = false, g_tsOk = false;
     extern "C" { extern char *fake_heap_start, *fake_heap_end; }
+    extern "C" { int qext_game_running(void); Result qext_resume_game(void); int qext_game_has_foreground(void); }
     size_t g_heapPeak = 0;
     float g_consSum[8] = {}; int g_consN = 0;
     // v99 (perf): the system's numbers are asked by a short thread (Worker.hpp), never in the frame - perf.log: every 10 s
@@ -946,8 +955,10 @@ namespace {
         }
         if (g_wheel.Active() && g_games.Active()) {   // the games of the chosen console
             if (down & HidNpadButton_A) g_games.PressA(now);
-            if (down & (HidNpadButton_Up | HidNpadButton_StickLUp | HidNpadButton_Left | HidNpadButton_StickLLeft)) g_games.Move(-1, now);
-            if (down & (HidNpadButton_Down | HidNpadButton_StickLDown | HidNpadButton_Right | HidNpadButton_StickLRight)) g_games.Move(1, now);   // v30: the cards go sideways
+            if (down & (HidNpadButton_Left | HidNpadButton_StickLLeft)) g_games.Move(-1, now);
+            if (down & (HidNpadButton_Right | HidNpadButton_StickLRight)) g_games.Move(1, now);   // v30: the cards go sideways
+            if (down & (HidNpadButton_Up | HidNpadButton_StickLUp)) g_games.MoveV(-1, now);       // v2.0: a row in the grid
+            if (down & (HidNpadButton_Down | HidNpadButton_StickLDown)) g_games.MoveV(1, now);
             if (down & HidNpadButton_X) g_games.PressX(now);            // v67: « Gérer »
             if (down & HidNpadButton_Y) g_games.PressY(now);
             if (down & HidNpadButton_Minus) g_games.PressMinus(now);
@@ -1074,7 +1085,20 @@ namespace {
         Lock::s_avatarsOk = g_profiles.Avatars() != nullptr;     // v87: « Qui joue ? » shows the real avatars
         Lock::s_tilt[0] = g_ptr[0]; Lock::s_tilt[1] = g_ptr[1];
         STEP(1, "Lock::Update", g_lock.Update(now, dt));
-        if (g_lock.Unlocked() && !g_wheel.Active()) g_wheel.Unlock(now, true);   // the big bang: the consoles arrive
+        if (g_lock.Unlocked() && !g_wheel.Active() && g_backToGame) {          // v2.0: the console slept in a game: back into it
+            g_backToGame = false;
+            if (qext_game_running()) g_backAt = Settings::s_lockOn ? now : now - kBackHold;   // (Lock::ResumeFinale, then the black; no lock screen: the black at once)
+            else LogLine("reveil en jeu : le jeu n'est plus la, le menu s'ouvre");
+        }
+        if (g_backAt >= 0 && now - g_backAt >= kBackHold + kBackFade) {         // all black: the game comes back
+            g_backAt = -1;
+            haptic::Stop(); audio::Hush();
+            const Result rr = qext_resume_game();
+            g_wheelWait = R_SUCCEEDED(rr);
+            LogLine("reveil en jeu : retour au jeu (rc=0x%X)", (unsigned)rr);   // (failed: the menu stays, the consoles arrive)
+        }
+        if (g_lock.Unlocked() && !g_wheel.Active() && g_backAt < 0 && !g_wheelWait)
+            g_wheel.Unlock(now, !g_lock.Resuming());     // the big bang: the consoles arrive (v2.0: back from the game: they simply come)
         notify::Wait(!g_wheel.Active());                         // v87: the messages wait behind the lock screen (it counts them)
         STEP(2, "charge::Update", charge::Update(now, g_psmOk, !g_wheel.Active()));         // v87: the charger plugged in / out, the battery full / low
         if (!g_wheel.Active()) {                         // v29.2: the lock screen's harmony, in the chosen console's key
@@ -1177,6 +1201,10 @@ namespace {
             popup::Draw(g_ui, now);                      // v78: the popup (above the panels; the notifications stay above it)
             notify::Avoid(g_profiles.Open() ? 450.0f : (mypage::Open() ? 540.0f : 0.0f));   // v78: the profiles' panel is where they come: they step aside (v96: the profile page's name too)
             notify::Draw(g_ui, now, s_noteK);
+        }
+        if (g_backAt >= 0) {                             // v2.0: back to the game after the unlock - the black rises over everything
+            const float k = fminf(1.0f, fmaxf(0.0f, (now - g_backAt - kBackHold) / kBackFade));
+            if (k > 0.003f) g_ui.Shape(0, 0, 1280, 720, 0, 0, 1280, 720, Rgba{ 0, 0, 0, k * k * (3 - 2 * k) }, 24, 1280, 720, 0);
         }
         StepEnd(22, "Draw (interface)", tDraw, now);
 
@@ -1511,6 +1539,8 @@ __attribute__((visibility("default"))) int loop(void) {
 __attribute__((visibility("default"))) void onOpen(void) {
     __atomic_store_n(&g_wdIn, armGetSystemTick() | 1, __ATOMIC_RELEASE);   // v101: the watchdog looks here too
     WdAt("onOpen()");
+    charge::Refresh();                               // v2.0 (GitHub #5): the battery read again at once
+    g_wheelWait = false;                             // v2.0: woken in a game, back in the menu: now the consoles arrive
     g_lastTick = 0; g_clockTick = 0; g_calmAt = MenuNow() + 3.5f; Games::CleanUp(); g_games.Done(); g_apps.Done(); g_settings.Done(); social::Done(); Games::RefreshCounts(3.5f);
     __atomic_store_n(&g_wdIn, 0, __ATOMIC_RELEASE);
 }
@@ -1522,10 +1552,17 @@ __attribute__((visibility("default"))) void onHomeButton(void) { if (g_ready && 
 // console wakes up on the lock screen again.
 __attribute__((visibility("default"))) void onPowerButton(void) {
     haptic::Stop();
+    g_backToGame = qext_game_running() && qext_game_has_foreground();   // v2.0: Power in a game (or its screen off)
+    if (g_backAt >= 0) { g_backAt = -1; g_backToGame = qext_game_running() != 0; }   // (asleep again during the way back: still a game to go back to)
     if (g_ready) {
-        g_gpu.WaitIdle();
+        // v2.0 (GitHub #3, test of 2026-12-19): bounded. In a game the menu's last image may wait forever for a screen buffer; an endless
+        // WaitIdle here kept the loader (and so Power and HOME) stuck until a Joy-Con or the dock moved.
+        if (!g_gpu.WaitIdleFor(250000000ULL))
+            LogLine("veille : GPU du menu encore occupe apres 250 ms (%s), on n'attend pas", g_backToGame ? "jeu devant" : "menu devant");
         audio::Silence();
         g_lock.Reset(MenuNow());
+        g_lock.SetResume(g_backToGame, g_backToGame ? Games::HeldTitle() : nullptr);   // v2.0: the unlock goes back into the game
+        g_wheelWait = false;
         if (!Settings::s_lockOn) g_lock.Skip(MenuNow());
         g_wheel = Wheel{};   // bug (Yass): after sleep the wheel stayed on top of the lock screen, both usable
         g_games.Reset();
@@ -1540,6 +1577,7 @@ __attribute__((visibility("default"))) void onPowerButton(void) {
         social::Sleep();                             // v95: the sign-in server stops, the Discord QR closes
     }
     FlushLogNow();
+    charge::Refresh();                               // v2.0: and again after the sleep
     g_lastTick = 0;
     g_clockTick = 0;                                 // v60: the menu's clock does not count the sleep
 }

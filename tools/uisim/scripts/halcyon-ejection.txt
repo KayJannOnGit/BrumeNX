@@ -1,0 +1,16 @@
+# Halcyon v2.7 - back from a game: the black circle shrinks into the slot, then the N64 cartridge comes back out to its place
+0.1 demo vrais
+0.6 press A
+1.1 press A
+1.4 press A
+2.2 press A
+4.4 press Right
+4.6 press Right
+4.8 press Right
+6.2 press A
+8.2 press A
+11.0 demo retour
+11.3 shot he-1
+11.75 shot he-2
+12.1 shot he-3
+13.0 shot he-4

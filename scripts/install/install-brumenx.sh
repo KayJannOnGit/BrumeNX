@@ -10,7 +10,8 @@
 #   3. copies every file. A file that is already there and identical is left alone. A file that is already there and
 #      DIFFERENT (for example another menu's loader) is first saved in  <SD>/brumenx-sauvegarde/<date>/  then replaced;
 #   4. reads every copied file back and checks its SHA-256.
-# It never deletes anything on the card, and never touches your settings (BrumeNX ships none).
+# It never deletes anything on the card (on macOS, only the « ._ » metadata files it has just made itself), and never
+# touches your settings (BrumeNX ships none).
 #
 # FR : installeur de BrumeNX pour Mac et Linux. Il copie le zip sur la carte SD, vérifie chaque fichier, ne supprime
 #      rien. Un fichier déjà présent et différent est d'abord sauvegardé dans <SD>/brumenx-sauvegarde/<date>/.
@@ -61,6 +62,7 @@ fi
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/brumenx.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT INT TERM                 # (only our own temporary folder)
+: > "$tmp/debut"; [ "$(uname -s)" = Darwin ] && touch -A -10 "$tmp/debut"   # (the run's start, for the « ._ » files below)
 say "1/4 Unzipping / décompression..."
 if command -v unzip >/dev/null 2>&1; then unzip -q "$zip" -d "$tmp/z"
 elif command -v bsdtar >/dev/null 2>&1; then mkdir -p "$tmp/z" && bsdtar -xf "$zip" -C "$tmp/z"
@@ -104,6 +106,14 @@ if [ -f "$sd/$q" ]; then
     mkdir -p "$(dirname "$backup/$q")"
     cpx "$sd/$q" "$backup/$q" && [ "$(sha "$sd/$q")" = "$(sha "$backup/$q")" ] && rm -f "$sd/$q" && saved=$((saved + 1)) &&
         say "    an older HOME menu (exefs.nsp) was moved to the backup / un ancien menu (exefs.nsp) est mis de côté"
+fi
+# macOS tags every file and folder a program writes (com.apple.provenance, even with COPYFILE_DISABLE): on the FAT32 card
+# each one gets a « ._name » twin. Only the ones THIS run made (newer than its start) are removed, only in our folders.
+if [ "$(uname -s)" = Darwin ]; then
+    find "$sd" -maxdepth 1 -name '._*' -newer "$tmp/debut" -exec rm -f {} + 2>/dev/null || true
+    for d in atmosphere brume lib qlaunch-ext switch brumenx-sauvegarde; do
+        [ -d "$sd/$d" ] && { find "$sd/$d" -name '._*' -newer "$tmp/debut" -exec rm -f {} + 2>/dev/null || true; }
+    done
 fi
 sync
 

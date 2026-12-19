@@ -1,0 +1,16 @@
+# Halcyon v3.0 - the grid as a collector's shelf: the games' boxes standing on planks, one console per shelf (gridicons=2)
+# (v3.1: back to the first page last - the simulator shows the last page read: the Switch row with its real red boxes)
+0.1 demo vrais
+0.6 press A
+1.1 press A
+1.4 press A
+2.2 press A
+3.6 press Minus
+5.4 shot he-etagere
+5.6 press Down
+5.9 press Right
+6.8 shot he-etagere-2
+7.0 press ZL
+8.0 shot he-etagere-grand
+8.2 press ZR
+9.6 shot he-etagere-switch

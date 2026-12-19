@@ -1,0 +1,12 @@
+# uisim v2.0 - the grid with 40 games (rows scroll), the Switch Lite (reglages.ini switch=7)
+0.2 demo jeux 40
+0.5 press A
+1.0 press A
+1.5 press A
+7.5 shot v2-lite-roue
+8.0 press A
+11.0 press Down
+11.5 press Down
+12.0 press Down
+12.5 press Down
+13.8 shot v2-grille40

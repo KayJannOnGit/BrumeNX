@@ -31,6 +31,8 @@
 #include <vector>
 #include <sys/stat.h>
 #include <string>
+#include <fcntl.h>
+#include <unistd.h>
 #include "Notify.hpp"
 #include "Popup.hpp"
 #include "Settings.hpp"
@@ -57,7 +59,13 @@ extern "C" {
     Result qext_launch_title_as(u64 tid, AccountUid) { return qext_launch_title(tid); }
     // v95 - the console's keyboard: a friend code typed (the Amis page's « Ajouter un ami »)
     struct BrumeSwkbdOptions { const char *initialText, *headerText; unsigned minLength, maxLength; int blurBackground; };
-    int qext_swkbd_show_ex(const BrumeSwkbdOptions *, char *out, unsigned cap) { if (!cap) return 0; snprintf(out, cap, "SW-4821-0937-1166"); return (int)strlen(out); }
+    // (v2.5: « demo texte-<mot> » is what the player types next - Halcyon's grid search; else a friend code, as before)
+    static char s_simText[64] = "";
+    int qext_swkbd_show_ex(const BrumeSwkbdOptions *, char *out, unsigned cap) {
+        if (!cap) return 0;
+        snprintf(out, cap, "%s", s_simText[0] ? s_simText : "SW-4821-0937-1166");
+        return (int)strlen(out);
+    }
     Result qext_resume_game(void) { if (!s_running) return 1; s_fg = 1; return 0; }
     Result qext_terminate_game(void) { if (s_running) { s_running = 0; s_fg = 0; s_sus = 0; s_exited = 1; } return 0; }
     FILE *g_simOut = nullptr;
@@ -70,16 +78,92 @@ extern "C" {
     void sim_lock_boot(void);                          // v87 (Entry.cpp)
 
     static uint64_t s_frame = 0, s_ticks = 0;
+    // Halcyon (live): what the menu plays and how it rumbles, told to live.py on stdout (one line each), heard / seen in the browser
+    static int s_live = 0;
+    void sim_sound(const char *name, float pan, float vol, float pitch, float delay) {
+        if (s_live && name) { printf("S %s %.3f %.3f %.4f %.3f\n", name, pan, vol, pitch, delay); fflush(stdout); }
+    }
+    void sim_haptic(float strength) {
+        if (s_live) { printf("H %.3f\n", strength); fflush(stdout); }
+    }
     static int s_slow = 0;                             // v80: frames still to make slow (« demo lent »)
     unsigned long long sim_tick(void) { return s_ticks; }   // 19.2 MHz: 320000 a frame (60 FPS), 1344000 a slow one (70 ms)
     // v80: « demo titre » - one Switch game installed (its launch « succeeds »: the qext_launch_* stubs return 0)
+    // Halcyon: « demo jeux <n> » (or UISIM_JEUX=<n> in --live) - a library of n made-up games (invented names, no icons)
     static int s_title = 0;
+    static const char *const kFakeGames[] = { "Jeu Switch (essai)", "Mondes de Papier", "Kart des Nuages", "Le Village Tranquille",
+        "Fusée Fruitée", "Chasse aux Lucioles", "Bonds de Jade", "Île aux Pinceaux", "Super Ballon Rond", "Robots du Dimanche",
+        "La Grande Course", "Les Petits Fantômes", "Jardin de Pixels", "Pêche au Soleil", "Train des Étoiles", "Duel de Crêpes",
+        "Planète Mousse", "Le Phare Perdu", "Danse des Champignons", "Cuisine Folle", "Golf Lunaire", "Abeilles en Fête",
+        "Tour du Monde en Vélo", "Mystère au Musée", "Glisse Arc-en-ciel", "Châteaux de Sable", "Orchestre de Grenouilles",
+        "Voyage en Montgolfière", "Bataille de Neige", "Le Petit Explorateur" };
+    // « demo vrais » (Yass, 2026-12-02: « en condition realiste ») - a real library instead of the made-up one: the fake card's
+    // ./sdmc:/titres-sim.txt (one « TITLEID|Name » per line) and their icons ./sdmc:/titres-sim/<TITLEID>.jpg (a COPY, local only)
+    static int s_real = 0;
+    static u64 s_realTid[32];
+    static char s_realName[32][80];
+    static void SimRealLoad() {
+        s_real = 0;
+        FILE *f = fopen("sdmc:/titres-sim.txt", "r");
+        if (!f) return;
+        char line[160];
+        while (s_real < 32 && fgets(line, sizeof line, f)) {
+            char *bar = strchr(line, '|');
+            if (!bar) continue;
+            *bar = 0; char *nm = bar + 1; nm[strcspn(nm, "\r\n")] = 0;
+            s_realTid[s_real] = strtoull(line, nullptr, 16);
+            snprintf(s_realName[s_real], sizeof s_realName[0], "%s", nm);
+            s_real++;
+        }
+        fclose(f);
+        s_title = s_real;
+    }
     int qext_title_count(void) { return s_title; }
-    u64 qext_title_id(int i) { return s_title && i == 0 ? 0x0100000000010000ULL : 0; }
+    u64 qext_title_id(int i) {
+        if (i < 0 || i >= s_title) return 0;
+        return s_real ? s_realTid[i] : 0x0100000000010000ULL + ((u64)i << 16);
+    }
     int qext_title_name(int i, char *out, unsigned cap) {
-        if (!s_title || i != 0 || !cap) return 0;
-        snprintf(out, cap, "Jeu Switch (essai)");
+        if (i < 0 || i >= s_title || !cap) return 0;
+        snprintf(out, cap, "%s", s_real ? s_realName[i] : kFakeGames[i % (int)(sizeof kFakeGames / sizeof kFakeGames[0])]);
         return (int)strlen(out);
+    }
+    static int SimIconRead(int i, void *out, unsigned cap) {
+        if (!s_real || i < 0 || i >= s_real) return 0;
+        char p[96]; snprintf(p, sizeof p, "sdmc:/titres-sim/%016llX.jpg", (unsigned long long)s_realTid[i]);
+        FILE *f = fopen(p, "rb");
+        if (!f) return 0;
+        fseek(f, 0, SEEK_END); const long n = ftell(f); fseek(f, 0, SEEK_SET);
+        int got = 0;
+        if (out && n > 0 && (unsigned long)n <= cap) got = (int)fread(out, 1, (size_t)n, f); else if (!out) got = (int)n;
+        fclose(f);
+        return got;
+    }
+    int qext_title_icon_size(int i) { return SimIconRead(i, nullptr, 0); }
+    int qext_title_icon(int i, void *out, unsigned cap) { return SimIconRead(i, out, cap); }
+    // Halcyon: a made-up album - the JPEGs of ./sdmc:/album-sim/<i>.jpg (thumbnail) and <i>-full.jpg (the capture), the
+    // third one a video; the captures come from the fake games (title index i % n)
+    static int SimAlbumRead(int i, bool full, void *out, unsigned cap) {
+        char p[96]; snprintf(p, sizeof p, "sdmc:/album-sim/%d%s.jpg", i, full ? "-full" : "");
+        FILE *f = fopen(p, "rb");
+        if (!f) return 0;
+        fseek(f, 0, SEEK_END); const long n = ftell(f); fseek(f, 0, SEEK_SET);
+        int got = 0;
+        if (out && n > 0 && (unsigned long)n <= cap) got = (int)fread(out, 1, (size_t)n, f); else if (!out) got = (int)n;
+        fclose(f);
+        return got;
+    }
+    int qext_album_refresh(void) { return 0; }
+    int qext_album_count(void) { int n = 0; while (n < 64 && SimAlbumRead(n, false, nullptr, 0) > 0) n++; return n; }
+    int qext_album_thumb(int i, void *out, unsigned cap) { return SimAlbumRead(i, false, out, cap); }
+    int qext_album_image_size(int i) { return SimAlbumRead(i, true, nullptr, 0); }
+    int qext_album_image(int i, void *out, unsigned cap) { return SimAlbumRead(i, true, out, cap); }
+    int qext_album_is_movie(int i) { return i == 2; }
+    int qext_album_fileid(int i, CapsAlbumFileId *o) {
+        memset(o, 0, sizeof *o);
+        o->application_id = s_title ? 0x0100000000010000ULL + ((u64)(i % s_title) << 16) : 0;
+        o->datetime.year = 2026; o->datetime.month = 11; o->datetime.day = (u8)(28 - i); o->datetime.hour = (u8)(20 - i % 8); o->datetime.minute = (u8)(7 * i % 60);
+        return 0;
     }
 
     static uint64_t s_buttons = 0;
@@ -242,7 +326,59 @@ namespace {
 
 extern double g_simFill[40];
 extern int g_simQuads[40], g_simMeshes, g_simMeshIdx, g_simProgs;
+// Halcyon - « uisim --live <out dir> »: the menu runs in real time, forever. Its controller is read from stdin (a line =
+// the whole button mask, decimal; tools/uisim/live.py writes them as the keyboard changes), and 20 times a second the
+// frame is written to <out dir>/live.bin (written aside, then renamed: the viewer never reads half a frame).
+static int s_fd3 = 0;
+static int LiveMain(const char *dir) {
+    g_simDir = dir;
+    s_live = 1;
+    s_fd3 = getenv("UISIM_FD") ? atoi(getenv("UISIM_FD")) : 0;        // the frames' pipe (live.py), 0: none
+    if (s_fd3 > 2 && fcntl(s_fd3, F_GETFD) != -1) fcntl(s_fd3, F_SETFL, fcntl(s_fd3, F_GETFL) & ~O_NONBLOCK);   // (written whole)
+    else s_fd3 = 0;
+    if (const char *j = getenv("UISIM_JEUX")) s_title = atoi(j);
+    if (getenv("UISIM_VRAIS")) SimRealLoad();                           // the real library (titres-sim.txt) in --live
+    if (onBoot(nullptr) != 0) { fprintf(stderr, "onBoot a echoue\n"); return 1; }
+    fcntl(0, F_SETFL, fcntl(0, F_GETFL) | O_NONBLOCK);
+    const std::string tmp = std::string(dir) + "/live.tmp", fin = std::string(dir) + "/live.bin";
+    char line[64]; int ll = 0;
+    struct timespec t0; clock_gettime(CLOCK_MONOTONIC, &t0);
+    for (s_frame = 1;; s_frame++) {
+        char c;
+        static uint64_t s_held = 0;                       // the keys held now (the newest mask)
+        uint64_t seen = s_held;                           // + every key seen this frame: a quick tap (down and up between two
+        while (read(0, &c, 1) == 1) {                     //   frames) still counts as a press for one frame
+            if (c == 10) { line[ll] = 0; s_held = strtoull(line, nullptr, 10); seen |= s_held; ll = 0; }
+            else if (ll < (int)sizeof line - 1) line[ll++] = c;
+        }
+        s_buttons = seen;
+        // every frame is recorded: into memory, then handed to live.py on fd 3 (4 bytes of length, then the frame) - no
+        // file, no disk: the window gets all 60 frames a second. Without fd 3 (run by hand): a file, one frame in three.
+        char *mem = nullptr; size_t memLen = 0;
+        const bool pipe3 = s_fd3;
+        if (pipe3) g_simOut = open_memstream(&mem, &memLen);
+        else if (s_frame % 3 == 0) g_simOut = fopen(tmp.c_str(), "wb");
+        s_ticks += 320000ULL;
+        if (s_exited) { s_exited = 0; onOpen(); }
+        loop();
+        if (g_simOut) {
+            fclose(g_simOut); g_simOut = nullptr;
+            if (pipe3 && mem) {
+                const uint32_t n = (uint32_t)memLen;
+                if (write(s_fd3, &n, 4) != 4 || (n && write(s_fd3, mem, n) != (ssize_t)n)) s_fd3 = 0;   // (live.py gone: stop)
+            } else if (!pipe3) rename(tmp.c_str(), fin.c_str());
+        }
+        free(mem);
+        const double due = s_frame / 60.0;                // real time: frame n is due at n / 60 s
+        struct timespec now; clock_gettime(CLOCK_MONOTONIC, &now);
+        const double el = (now.tv_sec - t0.tv_sec) + (now.tv_nsec - t0.tv_nsec) / 1e9;
+        if (due > el) { struct timespec w; const double d = due - el; w.tv_sec = (time_t)d; w.tv_nsec = (long)((d - (double)w.tv_sec) * 1e9); nanosleep(&w, nullptr); }
+    }
+    return 0;
+}
+
 int main(int argc, char **argv) {
+    if (argc >= 3 && !strcmp(argv[1], "--live")) return LiveMain(argv[2]);
     if (argc < 3) { fprintf(stderr, "uisim <script> <out dir>\n"); return 1; }
     g_simDir = argv[2];
     std::vector<Ev> evs;
@@ -262,6 +398,7 @@ int main(int argc, char **argv) {
         fclose(f);
     } else { fprintf(stderr, "pas de script %s\n", argv[1]); return 1; }
 
+    for (const Ev &e : evs) if (e.what == "demo" && e.arg == "vrais") SimRealLoad();   // (before the boot: the menu lists the Switch games then)
     if (onBoot(nullptr) != 0) { fprintf(stderr, "onBoot a echoue\n"); return 1; }
     std::string index = "[";
     for (s_frame = 1; (int)s_frame <= last + 2; s_frame++) {
@@ -298,6 +435,9 @@ int main(int argc, char **argv) {
                 } else if (e.arg == "jeu") s_running = 1;  // a game is suspended (HOME during it)
                 else if (e.arg == "sansjeu") s_running = 0;
                 else if (e.arg == "titre") s_title = 1;    // v80
+                else if (e.arg == "jeux") { s_title = (int)e.val; s_real = 0; }   // Halcyon: a library of made-up games
+                else if (e.arg == "vrais") SimRealLoad();         // Halcyon: the real library (titres-sim.txt)
+                else if (e.arg.rfind("texte", 0) == 0) snprintf(s_simText, sizeof s_simText, "%s", e.arg.size() > 6 ? e.arg.c_str() + 6 : "");   // v2.5
                 else if (e.arg == "retour") { s_running = 0; s_fg = 0; onOpen(); }   // (v89: the game ended - by itself, or closed elsewhere)
                 else if (e.arg == "home") { s_fg = 0; onOpen(); }               // v89: HOME during the game - it stays suspended
                 else if (e.arg == "veille") onPowerButton();   // v86 (revue): the console sleeps (and wakes at once)

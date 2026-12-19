@@ -21,6 +21,9 @@ namespace brume {
         void Shutdown();                             // stops the run, waits for it (before the menu is unloaded)
         extern void (*s_log)(const char *);
         extern void (*s_toast)(float now, const char *msg);
+        // v1.5 - HalcyonNX: also the REAL media (each game's disc scan, its cartridge's label cut from a photo of its front),
+        // into <root>/supports/<console>/<rom name>.btex, with Cartouche's tables (<root>/donnees/supports/*.tsv). Off: Brume
+        extern bool s_supports;
     }
 
 } // namespace brume

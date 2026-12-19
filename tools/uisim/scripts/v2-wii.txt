@@ -1,0 +1,10 @@
+# uisim v2.0 (GitHub #4) - the Wii case (Dolphin + a Wii game), PS1 games in their own folder (Tico's psx, .cue + .bin once)
+0.5 press A
+1.0 press A
+1.5 press A
+7.0 press Right
+8.0 press Right
+9.0 press Right
+10.5 shot v2-roue-wii
+11.0 press A
+14.0 shot v2-wii-jeux

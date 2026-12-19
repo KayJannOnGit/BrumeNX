@@ -1,0 +1,14 @@
+# real library: the homebrews, then the grid
+0.1 demo vrais
+0.6 press A
+1.1 press A
+1.4 press A
+2.2 press A
+4.4 press R
+5.8 shot hvd-apps
+6.0 press Right
+6.15 press Right
+7.2 shot hvd-apps-2
+7.4 press L
+8.8 press Minus
+10.4 shot hvd-grille

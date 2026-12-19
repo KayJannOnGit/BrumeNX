@@ -26,6 +26,9 @@ namespace brume {
         void SetLiteProgram(const Program *p) { m_lite = p && p->ok ? p : nullptr; }
         // v99: the surfaces and the popups' backdrop (modes 30, 25: shaders/uisurf_fsh.glsl, the same maths)
         void SetSurfProgram(const Program *p) { m_surf = p && p->ok ? p : nullptr; }
+        // Halcyon (the second menu): its skeuomorphic shapes, modes 40-49, in a program of their own (halcyon_fsh). Never
+        // drawn by ui_fsh: without this program they are simply skipped. Brume never sets it.
+        void SetHalcyonProgram(const Program *p) { m_halcyon = p && p->ok ? p : nullptr; }
         static bool LiteMode(float mode) {
             const int m = (int)(mode + 0.5f);
             return m == 0 || m == 3 || m == 21 || m == 23 || m == 24 || m == 27 || m == 28;
@@ -103,7 +106,7 @@ namespace brume {
         int   m_runs = 0;
         int   m_blackAt = -1;                    // v100: where the last opaque full-screen black quad starts (vertices), -1: none
         bool  Run(int need);                     // the run for the next quad (false: it cannot be drawn - no glass program, no room)
-        const Program *m_glass = nullptr, *m_lite = nullptr, *m_surf = nullptr;
+        const Program *m_glass = nullptr, *m_lite = nullptr, *m_surf = nullptr, *m_halcyon = nullptr;
         const fonts::Atlas *m_atlas = &fonts::kAtlas0;
         float m_scale = 1.0f;
         float m_zoom = 1.0f, m_zc[2] = { 640, 360 }, m_zo[2] = { 640, 360 };

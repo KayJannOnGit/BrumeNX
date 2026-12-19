@@ -1,0 +1,27 @@
+# Halcyon v1.3 - the grid mode (GitHub issue #1): Minus, the rain, moving, the sizes, a page, A = the real insertion
+0.1 demo jeux 24
+0.5 press A
+0.8 press A
+1.1 press A
+3.0 press Minus
+3.35 shot hg-pluie
+4.4 shot hg-grille
+4.6 press Right
+4.8 press Down
+5.4 shot hg-choix
+5.6 press ZR
+6.4 shot hg-collection
+6.6 press ZR
+7.4 shot hg-etagere
+7.6 press ZL
+7.8 press ZL
+8.0 press ZL
+8.8 shot hg-vitrine
+9.0 press Right
+9.2 press Right
+9.4 press Right
+9.6 press Right
+10.4 shot hg-page2
+10.6 press A
+11.0 shot hg-insertion
+12.2 shot hg-insertion-2

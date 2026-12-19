@@ -79,6 +79,7 @@ printf '[menu]\npath=sdmc:/qlaunch-ext/menus/brume.dnro\n' > "$OUT/qlaunch-ext/c
 #    tools/bake-assets.html (credits: THIRDPARTY.md), the time fonts pre-rendered by tools/fontbake.cpp
 for f in "$ASSETS"/sounds/*.wav; do
     case "$(basename "$f")" in bowl.wav|rise.wav) continue ;; esac   # (v38 sounds, not used any more)
+    case "$(basename "$f")" in insert_*.wav|eject_*.wav) continue ;; esac   # (HalcyonNX's, only Halcyon plays them)
     cp "$f" "$OUT/brume/sons/"
 done
 cp "$ASSETS"/models/*.bmdl "$ASSETS/models/env.bin" "$ASSETS/models/icones.bin" "$OUT/brume/modeles/"
@@ -239,16 +240,16 @@ EOF
 # 9) the check: every file must be one we expect (nothing official, nothing personal slipped in)
 cd "$OUT"
 bad=$(find . -type f | sed 's|^\./||' | while read -r f; do
-    case "$f" in
-        atmosphere/contents/0100000000001000/exefs/main|atmosphere/contents/0100000000001000/exefs/main.npdm) ;;
-        atmosphere/contents/420000000042524D/exefs.nsp) ;;
-        qlaunch-ext/bin/nroloader.nsp|qlaunch-ext/menus/brume.dnro|qlaunch-ext/config/menu.ini) ;;
-        lib/*.dnro) ;;
-        brume/sons/*.wav|brume/modeles/*.bmdl|brume/modeles/env.bin|brume/modeles/icones.bin|brume/ui.bin) ;;
-        brume/polices/*.bfnt|brume/bin/hbloader_app/main|brume/bin/hbloader_app/main.npdm|brume/overlay/exefs/main|brume/overlay/exefs/main.npdm) ;;
-        brume/jaquettes/LISEZMOI.txt|brume/docs/*.md|brume/docs/*.txt|brume/docs/LICENCES/*) ;;
-        switch/brume-launcher/brume-launcher.nro|BRUMENX-LISEZMOI-README.txt) ;;
-        *) echo "$f" ;;
+    case "$f" in   # (every pattern opens with « ( »: macOS's sh, bash 3.2, misreads « ) » inside $(...))
+        (atmosphere/contents/0100000000001000/exefs/main|atmosphere/contents/0100000000001000/exefs/main.npdm) ;;
+        (atmosphere/contents/420000000042524D/exefs.nsp) ;;
+        (qlaunch-ext/bin/nroloader.nsp|qlaunch-ext/menus/brume.dnro|qlaunch-ext/config/menu.ini) ;;
+        (lib/*.dnro) ;;
+        (brume/sons/*.wav|brume/modeles/*.bmdl|brume/modeles/env.bin|brume/modeles/icones.bin|brume/ui.bin) ;;
+        (brume/polices/*.bfnt|brume/bin/hbloader_app/main|brume/bin/hbloader_app/main.npdm|brume/overlay/exefs/main|brume/overlay/exefs/main.npdm) ;;
+        (brume/jaquettes/LISEZMOI.txt|brume/docs/*.md|brume/docs/*.txt|brume/docs/LICENCES/*) ;;
+        (switch/brume-launcher/brume-launcher.nro|BRUMENX-LISEZMOI-README.txt) ;;
+        (*) echo "$f" ;;
     esac
 done)
 [ -z "$bad" ] || { echo "ERREUR : fichiers inattendus dans le paquet :" >&2; echo "$bad" >&2; exit 1; }

@@ -95,7 +95,7 @@ namespace brume {
                          AC("mii", "Modifier l'icône", N0), AC("trash", "Supprimer l'utilisateur", kNin) };   // (v85: no Nintendo Account)
         Item kComptes[] = { FO("user", s_userName, kUser, "Le profil qui joue"), AC("userAdd", "Ajouter un utilisateur", N0),
                             AC("mii", "Créer ou modifier un Mii", N0),   // (v85: no parental controls - Nintendo's app and servers)
-                            TO("users", "Choisir le profil à chaque jeu", 0, "La liste des profils au lancement d'un jeu Switch") };
+                            TO("users", "Choisir le profil à chaque jeu", 1, "La liste des profils au lancement d'un jeu Switch") };
         Item &AskUserItem() { return kComptes[3]; }
         const char *const oRes[] = { "Automatique", "1080p", "720p", "480p" }, *const oRgb[] = { "Automatique", "Limitée", "Complète" };
         Item kTv[] = { CH("tv", "Résolution TV", oRes, 0, "Prise en compte sur la TV"), CH("rgb", "Plage RGB", oRgb, 0, N0),
@@ -123,12 +123,16 @@ namespace brume {
         Item &NextendoItem() { return kReseau[5]; }
         // v84: « Tester » = Brume's own test screen (Pads), « Calibrer » = why Brume does not write it (a popup), « assignation »
         // = the Switch's own screen (the controller applet in its key remapping mode, System::Open(-4))
+        // v2.0 (GitHub #6): the 3D Switch's look (Pads.cpp: kSwitchLooks, the same order; the Lites from index 6)
+        const char *const oSwitchLook[] = { "Tes Joy-Con", "Néon rouge et bleu", "Gris", "Blanc", "Néon violet et orange", "Néon vert et rose",
+                                            "Lite turquoise", "Lite jaune", "Lite corail", "Lite grise", "Lite bleue" };
         Item kManettes[] = { AC("joycons", "Changer la prise en main ou l'ordre", N0), AC("plusCircle", "Associer une nouvelle manette", N0),
                              AC("buttons", "Tester les manettes", "Sticks, boutons, gâchettes, gyroscope"),
                              AC("stick", "Calibrer les sticks", "Un stick qui dérive : que faire"),
                              AC("swap", "Changer l'assignation des boutons", "L'écran de la Switch"),
                              TO("vibrate", "Vibration des manettes", 1, N0), TO("cable", "Communication filaire de la manette Pro", 0, "Par câble USB"),
-                             AC("unlink", "Déconnecter les manettes", "Les manettes sans fil"), AC("amiibo", "amiibo", "Surnom et propriétaire d'un amiibo") };
+                             AC("unlink", "Déconnecter les manettes", "Les manettes sans fil"), AC("amiibo", "amiibo", "Surnom et propriétaire d'un amiibo"),
+                             CH("joycons", "Ta Switch", oSwitchLook, 0, "La Switch 3D du menu : tes Joy-Con, d'autres couleurs ou une Lite") };   // v2.0 (GitHub #6)
         const char *const oWhere[] = { "Carte SD", "Console" };
         Item kCaps[] = { CH("sd", "Emplacement", oWhere, 0, "Où vont les nouvelles captures"), AC("copy", "Copier ou supprimer", "Dans l'album de la Switch") };
         Item kDonnees[] = { IN("pie", "Console", s_iNand, N0), IN("sd", "Carte SD", s_iSdFree, N0),
@@ -196,7 +200,7 @@ namespace brume {
                           CH("lang", "Langue de Brume", oBrumeLang, 0, "Le menu en français ou en anglais"),
                           TO("power", "Overlay Brume (essai)", 0, "Volet HOME, volume et menu Power à nous (au prochain démarrage)"),
                           CH("sparkle", "Verre des icônes", oGlass, 0, "Verre liquide façon PS3, ou le verre d'avant") };   // v73 (the 16th row: the most a column shows)
-        Item kInfos[] = { IN("cube", "Brume", "v85", N0), IN("chip", "Système", s_iFw, N0), IN("sparkle", "Atmosphère", s_iAms, N0),
+        Item kInfos[] = { IN("cube", "BrumeNX", "2.0.0", N0), IN("chip", "Système", s_iFw, N0), IN("sparkle", "Atmosphère", s_iAms, N0),
                           IN("handheld", "Console", s_iModel, N0), IN("sd", "Carte SD", s_iSd, N0) };
         struct Cat { const char *id, *name; Item *items; int n; };
         Cat kCat[10] = { { "comptes", "Comptes", kComptes, NOF(kComptes) }, { "ecran", "Écran", kEcran, NOF(kEcran) },
@@ -222,6 +226,7 @@ namespace brume {
         Item &UnlockItem() { return kBrume[12]; }
         Item &BrumeLangItem() { return kBrume[13]; }
         Item &GlassItem() { return kBrume[15]; }   // v73
+        Item &SwitchLookItem() { return kManettes[9]; }   // v2.0
         static_assert(NOF(kBrume) <= 16, "a column shows 16 rows at most (Settings::m_row)");
         // v69 - Brume Overlay (test): its files (sdmc:/brume/overlay/exefs/) in place of the Nintendo overlay's, or not
         constexpr const char *kOvlSrc = "sdmc:/brume/overlay/exefs", *kOvlDir = "sdmc:/atmosphere/contents/010000000000100C";
@@ -276,7 +281,8 @@ namespace brume {
                               A_SET_TIME, A_ZONE, B_H24,   // v83
                               A_JOURNAL, A_LEAVE, A_SAVES,     // v85: Brume's journal, back to the original menu, JKSV
                               A_DISCORD,                     // v95: the Discord voice QR (Social.cpp)
-                              B_SPOTIFY, A_SPOTIFY };          // v98: Spotify (Spotify.cpp)
+                              B_SPOTIFY, A_SPOTIFY,          // v98: Spotify (Spotify.cpp)
+                              B_SWITCHLOOK };                // v2.0 (GitHub #6): Réglages > Manettes > Ta Switch          // v98: Spotify (Spotify.cpp)
         struct BindRow { const Item *it; Bind b; };
         const BindRow kBind[] = {
             { &kComptes[0], I_USER }, { &kUser[0], A_PROFILE }, { &kUser[1], A_EDIT_NICK }, { &kUser[2], A_EDIT_ICON }, { &kUser[3], A_NINTENDO },
@@ -290,6 +296,7 @@ namespace brume {
             { &kManettes[0], A_CONTROLLERS }, { &kManettes[1], A_CONTROLLERS }, { &kManettes[2], A_PADTEST }, { &kManettes[3], A_CALIBRATE },
             { &kManettes[4], A_REMAP }, { &kManettes[5], B_PAD_VIB }, { &kManettes[6], B_PRO_WIRED }, { &kManettes[7], A_DISCONNECT },
             { &kManettes[8], A_AMIIBO },   // v84
+            { &kManettes[9], B_SWITCHLOOK },   // v2.0
             { &kDonnees[0], I_NAND }, { &kDonnees[1], I_SDFREE }, { &kDonnees[2], A_MANAGE }, { &kDonnees[3], A_SAVES }, { &kCaps[0], B_ALBUM },
             { &kCaps[1], A_ALBUM }, { &kDonnees[5], A_COVERS }, { &kDonnees[6], B_COVERS_AUTO },   // v75 (v85: JKSV at 3; no data repair)
             { &kVeille[0], B_SLEEP_H }, { &kVeille[1], B_SLEEP_TV }, { &kVeille[2], B_SLEEP_MEDIA }, { &kVeille[3], B_WAKE_PLUG },
@@ -551,6 +558,7 @@ namespace brume {
                 case B_WIFI: { Result rc = nifmSetWirelessCommunicationEnabled(v != 0); if (R_SUCCEEDED(rc)) kPlane[0].v = !kPlane[1].v && !kPlane[2].v; return rc; }
                 case B_NFC: { Result rc = setsysSetNfcEnableFlag(v != 0); if (R_SUCCEEDED(rc)) kPlane[0].v = !kPlane[1].v && !kPlane[2].v; return rc; }
                 case B_PAD_VIB: return setsysSetVibrationMasterVolume(v ? 1.0f : 0.0f);
+                case B_SWITCHLOOK: Settings::s_switchLook = v; Settings::s_switchDirty = true; Settings::Save(); return 0;   // v2.0
                 case B_PRO_WIRED: {
                     Result rc = setsysSetUsbFullKeyEnableFlag(v != 0);
                     if (R_SUCCEEDED(rc) && R_SUCCEEDED(hidsysInitialize())) { hidsysEnableUsbFullKeyController(v != 0); hidsysExit(); }   // v57: right now
@@ -724,6 +732,8 @@ namespace brume {
                 else if (sscanf(line, "notifson=%d", &v) == 1) NotifSoundItem().v = v ? 1 : 0;   // v85 (absent: on)
                 else if (sscanf(line, "heure=%d", &v) == 1) NtpItem().v = v ? 1 : 0;   // v70.8
                 else if (sscanf(line, "h24=%d", &v) == 1) { H24Item().v = v ? 1 : 0; h24Seen = true; }   // v83
+                else if (sscanf(line, "switch=%d", &v) == 1 && v >= 0 && v < NOF(oSwitchLook)) SwitchLookItem().v = v;   // v2.0
+                else if (sscanf(line, "grille=%d", &v) == 1) s_gamesGrid = v != 0;   // v2.0 (GitHub #1)
                 else if (sscanf(line, "jaquettes=%d", &v) == 1) CoversAutoItem().v = v ? 1 : 0;   // v75
                 else if (sscanf(line, "affichage=%d", &v) == 1) LayoutItem().v = v ? 1 : 0;
                 else if (sscanf(line, "vague=%d", &v) == 1) WaveItem().v = v ? 1 : 0;
@@ -750,6 +760,7 @@ namespace brume {
         s_goldCube = GoldItem().v != 0;
         s_clockFont = ClockItem().v;
         s_askUser = AskUserItem().v != 0;
+        s_switchLook = SwitchLookItem().v; s_switchDirty = true;   // v2.0
         s_nextendo = NextendoItem().v != 0;
         notify::s_sound = NotifSoundItem().v != 0;    // v85
         s_ntpAuto = NtpItem().v != 0;
@@ -787,8 +798,11 @@ namespace brume {
         fprintf(f, "jaquettes=%d\n", CoversAutoItem().v);   // v75
         fprintf(f, "notifson=%d\n", NotifSoundItem().v);   // v85
         fprintf(f, "h24=%d\n", H24Item().v);           // v83
+        fprintf(f, "switch=%d\n", SwitchLookItem().v);   // v2.0
+        fprintf(f, "grille=%d\n", s_gamesGrid ? 1 : 0);  // v2.0
         fclose(f);
     }
+    bool Settings::SwitchLite() { return s_switchLook >= 6; }   // (oSwitchLook: the Lites from index 6)
     void Settings::SetClockFont(int v) { ClockItem().v = v; s_clockFont = v; Save(); }
     // v47 - a theme's preset: the ambient colour and the accent follow, the light glides; v81: and its whole look (Theme.cpp)
     void Settings::ApplyTheme(int v) {

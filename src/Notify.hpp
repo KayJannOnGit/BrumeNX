@@ -27,6 +27,9 @@ namespace brume {
         void Wait(bool on);
         int  Waiting();
         inline bool s_sound = true;                                  // v85: Réglages > Son > Son des notifications (their chime; the HD tick stays)
+        // Halcyon: draws each message its own way (the box x0, y0, w, h, its opacity, icon, text, progress -1 none); the motion,
+        // the stacking and the timing stay these. Brume leaves it unset (its PS2 look)
+        inline void (*s_skin)(Ui &ui, float x0, float y0, float w, float h, float a, int icon, const char *text, float prog, float now) = nullptr;
     }
 
     namespace tasks {

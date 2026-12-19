@@ -1,0 +1,21 @@
+# Halcyon v2.8 - the « Aero » theme (theme=1): the wheel, Apps, Réglages, the grid
+0.1 demo vrais
+0.6 press A
+1.1 press A
+1.4 press A
+2.2 press A
+4.4 shot ha-roue
+4.6 press R
+5.8 shot ha-apps
+6.0 press R
+6.2 press R
+7.4 press Down
+7.6 press Down
+7.8 press Down
+8.0 press Down
+8.6 shot ha-reglages
+8.8 press L
+9.0 press L
+9.2 press L
+10.4 press Minus
+11.8 shot ha-grille

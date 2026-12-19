@@ -1,0 +1,12 @@
+# real library: N64 (right x3)
+0.1 demo vrais
+0.6 press A
+1.1 press A
+1.4 press A
+2.2 press A
+4.4 press Right
+4.6 press Right
+4.8 press Right
+6.2 shot hvg-n64
+6.4 press A
+8.4 shot hvg-jeux

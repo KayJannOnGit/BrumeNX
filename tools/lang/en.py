@@ -321,7 +321,7 @@ EN = {
     "Les deux codes ne sont pas pareils": "The two codes don't match",
     # v89 - the game still running in its console (its disc stays in, its box stays open)
     "Fermer « %s » ?": 'Close "%s"?', "Ce qui n'est pas sauvegardé sera perdu.": "Anything not saved will be lost.",
-    "Oui": "Yes", "Non": "No", "Reprendre": "Resume", "EN COURS": "RUNNING",
+    "Oui": "Yes", "Non": "No", "Reprendre": "Resume", "REPRISE": "RESUMING", "EN COURS": "RUNNING",
     # v90 - the emulators found by themselves (Emus.cpp)
     "Nouvel émulateur détecté : %s": "New emulator found: %s", "Ports natifs ajoutés à la roue": "Native ports added to the wheel",
     "Des jeux %s trouvés : installe %s pour y jouer": "%s games found: install %s to play them",
@@ -481,4 +481,19 @@ EN = {
     # v99.1 - Spotify: the menu announces BrumeNX when the service cannot
     "BrumeNX est annoncé sur ton Wi-Fi par la console": "BrumeNX is announced on your Wi-Fi by the console",
     "La console n'arrive pas à s'annoncer sur le Wi-Fi : nouvel essai...": "The console cannot announce itself on the Wi-Fi: trying again...",
+    # v2.0 (GitHub #6) - Reglages > Manettes > Ta Switch
+    "Ta Switch": "Your Switch",
+    "La Switch 3D du menu : tes Joy-Con, d'autres couleurs ou une Lite": "The menu's 3D Switch: your Joy-Con, other colours or a Lite",
+    "Tes Joy-Con": "Your Joy-Con",
+    "Néon rouge et bleu": "Neon red and blue",
+    "Gris": "Grey",
+    "Blanc": "White",
+    "Néon violet et orange": "Neon purple and orange",
+    "Néon vert et rose": "Neon green and pink",
+    "Lite turquoise": "Lite turquoise",
+    "Lite jaune": "Lite yellow",
+    "Lite corail": "Lite coral",
+    "Lite grise": "Lite grey",
+    "Lite bleue": "Lite blue",
+    "Grille": "Grid",   # v2.0 (GitHub #1)
 }

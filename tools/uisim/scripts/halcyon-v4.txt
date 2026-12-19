@@ -1,0 +1,38 @@
+# Halcyon v4 - the flat redesign (Wii white / the blue LED): the lock screen, « Qui joue ? », the consoles, a console's games,
+# the grid, then the pages (L / R): Apps, Album, Réglages and a question
+0.1 demo jeux 24
+0.6 shot v4-verrou
+1.0 press A
+1.3 press B
+1.6 press X
+2.6 shot v4-qui
+2.8 press A
+4.4 shot v4-consoles
+4.5 press Right
+5.0 press A
+6.2 shot v4-jeux
+6.4 press Right
+7.0 shot v4-jeux-2
+7.2 press B
+8.2 press Minus
+9.6 shot v4-grille
+9.8 press Minus
+10.6 press R
+11.8 shot v4-apps
+12.0 press R
+13.2 shot v4-album
+13.4 press R
+14.6 shot v4-reglages
+14.8 press Down
+15.1 press Down
+15.6 shot v4-reglages-2
+15.8 press A
+16.2 press Down
+16.4 press Down
+16.6 press Down
+16.8 press Down
+17.0 press Down
+17.2 press Down
+17.4 press Down
+18.0 press A
+18.6 shot v4-question

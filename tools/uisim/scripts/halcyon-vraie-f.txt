@@ -1,0 +1,11 @@
+# real library: GameCube (right x2)
+0.1 demo vrais
+0.6 press A
+1.1 press A
+1.4 press A
+2.2 press A
+4.4 press Right
+4.6 press Right
+6.0 shot hvf-gc
+6.2 press A
+8.2 shot hvf-jeux

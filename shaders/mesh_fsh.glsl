@@ -124,6 +124,13 @@ void main() {
         }
         base.rgb *= tc;
     }
+    if ((flags & 8) != 0) {      // Halcyon v1.5: a game's label - uTint: its square (row), the rows' scale, the label's width / height
+        vec2 q = vUV;            // (a cover: the square fitted to it, its middle kept; 1: a real label scan, whole), the columns' scale
+        float asp = uTint.z;
+        q = asp > 1.0 ? vec2(q.x, 0.5 + (q.y - 0.5) / asp) : vec2(0.5 + (q.x - 0.5) * asp, q.y);
+        vec3 lc = texture(uTex, vec2(clamp(q.x, 0.002, 0.998) * uTint.w, (uTint.x + clamp(q.y, 0.004, 0.996)) * uTint.y)).rgb;
+        base.rgb *= SRGBToLinear(lc);   // (the sheet is plain BC1: sRGB values)
+    }
     vec3 N = normalize(vN);
     vec3 V = normalize(uCam.xyz - vW);
     if (uEmi.w > 0.5 && dot(N, V) < 0.0) N = -N;     // double-sided part seen from behind

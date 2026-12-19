@@ -53,7 +53,8 @@ namespace brume {
             { 1.00f,  0.00f, 0 },          // native ports
             // v93: the blocks of glass (no model yet): leaning a little towards us, like the home consoles
             { 0.80f, 0.22f, 0 }, { 0.80f, 0.22f, 0 }, { 0.80f, 0.22f, 0 }, { 0.80f, 0.22f, 0 },
-            { 0.80f, 0.22f, 0 }, { 0.80f, 0.22f, 0 }, { 0.80f, 0.22f, 0 } };
+            { 0.80f, 0.22f, 0 }, { 0.80f, 0.22f, 0 }, { 0.80f, 0.22f, 0 },
+            { 0.80f, 0.22f, 0 } };   // (v2.0: the Wii)
         // v28 - the stars (the mockup's dust: DUST = 160, same layout), plus their own slow orbit around the carousel
         constexpr int kStars = 160;
         struct Star { float a0, r, y, ph, cp, w; };
@@ -902,6 +903,7 @@ namespace brume {
                         }
                     }
                 } else scF *= 1 - fe;
+                if (i == 0 && Settings::SwitchLite()) scF *= 0.86f;   // v2.0 (GitHub #6): a Switch Lite is smaller
                 if (scF < 0.002f) continue;
                 const M4 model = Mul(Mul(Mul(Mul(Translate(px, py, pz), RotZ(lean)), RotY(ang * 0.85f + spin + yawF)), Scale(scF)),
                                      Mul(Mul(RotX(tx), RotY(ty)), RotZ(L.upright)));

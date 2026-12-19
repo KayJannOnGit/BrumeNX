@@ -1,0 +1,17 @@
+# uisim v2.0 (GitHub #1) - the games as a grid: Y on the games screen (Cover Flow <-> grid), up / down a row
+0.2 demo jeux 14
+0.5 press A
+1.0 press A
+1.5 press A
+8.0 press A
+11.0 shot v2-flow
+11.5 press Y
+12.0 shot v2-morph
+13.2 shot v2-grille
+13.5 press Right
+14.0 press Down
+15.0 shot v2-grille-bas
+15.3 press Down
+16.4 shot v2-grille-defile
+16.6 press Y
+18.0 shot v2-retour-flow

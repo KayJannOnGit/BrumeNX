@@ -1,0 +1,18 @@
+# Halcyon v1.3 - the Album page with made-up captures (sdmc:/album-sim), the full screen photo
+0.1 demo jeux 24
+0.5 press A
+0.8 press A
+1.1 press A
+3.2 press R
+3.6 press R
+5.0 shot ha-album
+5.2 press Right
+6.0 shot ha-album-2
+6.2 press Left
+6.8 press A
+7.1 shot ha-ouvre
+8.4 shot ha-photo
+8.6 press Right
+9.6 shot ha-photo-2
+9.8 press B
+10.6 shot ha-retour

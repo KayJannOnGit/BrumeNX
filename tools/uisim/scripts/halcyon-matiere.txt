@@ -1,0 +1,25 @@
+# Halcyon v1.4 - the materials (soft-touch, lit anthracite, wells, keycaps) and the fonts (Saira, Exo 2) on every screen
+0.1 demo jeux 24
+0.6 press A
+0.9 shot hm-verrou
+1.1 press A
+1.4 press A
+2.0 shot hm-qui
+2.2 press A
+4.4 shot hm-consoles
+4.6 press A
+6.0 shot hm-jeux
+6.2 press B
+7.2 press R
+8.4 shot hm-apps
+8.6 press R
+9.8 shot hm-album
+10.0 press R
+11.2 shot hm-reglages
+11.4 press Down
+11.9 shot hm-reglages-2
+12.1 press L
+12.3 press L
+12.5 press L
+13.6 press Minus
+15.0 shot hm-grille

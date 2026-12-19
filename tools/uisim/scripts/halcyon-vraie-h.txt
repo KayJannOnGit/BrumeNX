@@ -1,0 +1,15 @@
+# real library: GBA (right x6)
+0.1 demo vrais
+0.6 press A
+1.1 press A
+1.4 press A
+2.2 press A
+4.4 press Right
+4.6 press Right
+4.8 press Right
+5.0 press Right
+5.2 press Right
+5.4 press Right
+7.0 shot hvh-gba
+7.2 press A
+9.2 shot hvh-jeux

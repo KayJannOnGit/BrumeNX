@@ -17,7 +17,7 @@ namespace brume::consoles {
 
     constexpr int kMax = 16;                 // the masks are 16 bits (bit i = console i)
     constexpr int kSwitch = 0, kPorts = 7;
-    enum : int { kDS = 8, kSNES, kNES, kMD, kGB, kSMS, kGG, kCount };
+    enum : int { kDS = 8, kSNES, kNES, kMD, kGB, kSMS, kGG, kWii, kCount };   // (v2.0, GitHub #4: the Wii)
     static_assert(kCount <= kMax, "16 consoles at most (uint16_t masks)");
 
     struct Emu { const char *pat; int16_t prio; const char *name; };
@@ -26,7 +26,7 @@ namespace brume::consoles {
         const char *name;        // shown (the name banner, the notifications)
         const char *label;       // the provisional block's short name ("" : a real model)
         const char *alias[8];
-        const char *ext[8];
+        const char *ext[12];     // (v2.0: 12 - the PS1's many formats)
         Emu         emu[6];
         const char *advice;      // what to install (games without their emulator)
         const char *thumbs;      // its libretro-thumbnails repository (covers), nullptr none
@@ -49,7 +49,7 @@ namespace brume::consoles {
         { "n64", "Nintendo 64", "", { "n64", "nintendo64" }, { ".z64", ".n64", ".v64", ".zip" },
           { { "mupen64plusnext", 100, "Mupen64Plus-Next" }, { "parallaln64", 90, "ParaLLEl N64" }, { "mupen64", 85, "Mupen64Plus" } },
           "RetroArch", "Nintendo_-_Nintendo_64", 0x2f8a62, 3, 4, true, false, false },
-        { "ps1", "PlayStation", "", { "ps1", "psx", "playstation", "playstation1", "sonyplaystation", "psone" }, { ".chd", ".cue", ".pbp", ".m3u" },
+        { "ps1", "PlayStation", "", { "ps1", "psx", "playstation", "playstation1", "sonyplaystation", "psone" }, { ".chd", ".cue", ".pbp", ".m3u", ".bin", ".img", ".iso", ".ccd", ".toc" },
           { { "pcsxrearmed", 100, "PCSX ReARMed" }, { "swanstation", 95, "SwanStation" }, { "duckstation", 92, "DuckStation" },
             { "mednafenpsx", 90, "Beetle PSX" }, { "beetlepsx", 90, "Beetle PSX" } },
           "RetroArch", "Sony_-_PlayStation", 0x6a7494, 4, 1, true, false, false },
@@ -82,9 +82,13 @@ namespace brume::consoles {
         { "gamegear", "Game Gear", "GAME GEAR", { "gamegear", "gg", "segagamegear" }, { ".gg", ".zip" },
           { { "genesisplusgx", 100, "Genesis Plus GX" }, { "gearsystem", 98, "Gearsystem" }, { "smsplus", 95, "SMS Plus" } },
           "RetroArch", "Sega_-_Game_Gear", 0x3c4c9c, 0, 0, true, true, true },
+        // v2.0 (GitHub #4): the Wii - Dolphin's ports play it too (its emulator is the GameCube's: it stands on the wheel with games only)
+        { "wii", "Wii", "Wii", { "wii", "nintendowii", "rvl" }, { ".wbfs", ".rvz", ".iso", ".ciso", ".gcz", ".wia" },
+          { { "nezumiiruka", 100, "Nezumiiruka" }, { "nezumi", 98, "Nezumiiruka" }, { "dolphin", 90, "Dolphin" } },
+          "Dolphin", "Nintendo_-_Wii", 0x8a9ab8, 1, 0, false, false, true },
     };
     // the ring, from the Switch round to the native ports (the first 8 keep their order)
-    inline constexpr uint8_t kOrder[kCount] = { 0, 1, 2, 3, 4, 5, 6, kDS, kSNES, kNES, kMD, kSMS, kGG, kGB, kPorts };
+    inline constexpr uint8_t kOrder[kCount] = { 0, 1, 2, 3, 4, 5, 6, kDS, kSNES, kNES, kMD, kSMS, kGG, kGB, kWii, kPorts };
 
     constexpr bool Valid(int i) { return i >= 0 && i < kCount; }
     constexpr bool Emulated(int i) { return i > 0 && i < kCount && i != kPorts; }   // a console played by an emulator

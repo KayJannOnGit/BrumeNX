@@ -133,6 +133,7 @@ namespace brume {
                 const float a = alpha * Clamp01(pin * 1.6f) * (1 - pout);
                 if (a <= 0.003f) continue;
                 const float x0 = kX + s_ox + off, y0 = e.y;
+                if (s_skin) { s_skin(ui, x0, y0, w, kH, a, e.icon, e.text, e.prog, now); continue; }
                 // v78 (Yass: « même les notifs, on voit pas leur fond ») - its surface (night mist, rounded; Ui::Surface), lit
                 // by its own colour: the ambient one, the green of « done », the pink of a problem
                 const Rgba tint = e.icon == kDone ? ps2::Mix(Ui::s_tint, ps2::kGreen, 0.6f) : (e.icon == kError ? ps2::Mix(Ui::s_tint, ps2::kPink, 0.7f) : Ui::s_tint);

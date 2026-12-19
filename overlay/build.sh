@@ -1,12 +1,15 @@
 #!/bin/sh
 # builds the overlay (exefs/main + exefs/main.npdm) and its preview .nro (WSL archlinux, devkitPro; python3-pillow for the text)
 set -e
-export DEVKITPRO=/opt/devkitpro
-export PATH=/opt/devkitpro/devkitA64/bin:/opt/devkitpro/tools/bin:$PATH
+export DEVKITPRO=${DEVKITPRO:-/opt/devkitpro}
+export PATH=$DEVKITPRO/devkitA64/bin:$DEVKITPRO/tools/bin:$PATH
+# qlaunch-ext: /root/qlaunch-ext in WSL, ~/Dev/brume-deps/qlaunch-ext on the Mac (docs/DEVELOPPEMENT.md)
+if [ "$(uname -s)" = Darwin ]; then DEPS=${DEPS:-$HOME/Dev/brume-deps}; else DEPS=${DEPS:-/root}; fi
+export QEXT=${QEXT:-$DEPS/qlaunch-ext}
 cd "$(dirname "$0")"
 python3 - <<'PY'
-import json
-j = json.load(open('/root/qlaunch-ext/loader/loader.json'))
+import json, os
+j = json.load(open(os.path.join(os.environ['QEXT'], 'loader/loader.json')))
 j['name'] = 'brume-overlay'
 j['program_id'] = j['program_id_range_min'] = j['program_id_range_max'] = '0x010000000000100C'
 j['main_thread_priority'] = 44

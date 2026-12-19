@@ -175,7 +175,7 @@ namespace brume::theme {
 #ifdef BRUME_UISIM
             if (g_simBat >= 0) { known = true; s_pct = (u32)g_simBat; s_charging = g_simCharge > 0; }
 #endif
-            if (known && Settings::s_battery && (now - s_askedAt > 10.0f || now < s_askedAt)) {
+            if (known && Settings::s_battery && (now - s_askedAt > 3.0f || now < s_askedAt)) {   // (v2.0: every 3 s, as the bar)
                 s_askedAt = now;
 #ifdef BRUME_UISIM
                 if (g_simBat < 0)

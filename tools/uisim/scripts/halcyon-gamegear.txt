@@ -1,0 +1,17 @@
+# Halcyon v2.7 - the Game Gear console (our own model) on the wheel, then its games (a test game on the fake card)
+0.1 demo vrais
+0.6 press A
+1.1 press A
+1.4 press A
+2.2 press A
+4.4 press Right
+4.6 press Right
+4.8 press Right
+5.0 press Right
+5.2 press Right
+5.4 press Right
+5.6 press Right
+5.8 press Right
+7.4 shot hg-roue
+7.6 press A
+9.6 shot hg-jeux
